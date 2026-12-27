@@ -448,19 +448,20 @@ final class Controller {
         flips += 1
         let turn = flips
         let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let halfTurn: TimeInterval = still ? 0 : 0.15
         state.turning = true
-        if !still { withAnimation(.easeIn(duration: 0.18)) { state.flip = 90 } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0 : 0.18)) { [weak self] in
+        if !still { withAnimation(.easeIn(duration: halfTurn)) { state.flip = 90 } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + halfTurn) { [weak self] in
             guard let self, turn == flips else { return }   // closed meanwhile
             swap()
             state.flip = still ? 0 : -90
             overlay.show()
             DispatchQueue.main.async {
                 guard turn == self.flips else { return }
-                withAnimation(.easeOut(duration: 0.18)) { self.state.flip = 0 }
+                withAnimation(.easeOut(duration: halfTurn)) { self.state.flip = 0 }
                 self.state.turning = false
                 self.overlay.setTyping(self.state.formUp)
-                DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0 : 0.18)) { if turn == self.flips { landed() } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + halfTurn) { if turn == self.flips { landed() } }
             }
         }
     }

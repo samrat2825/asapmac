@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 
 /// A card floating under the menu bar, so under the notch where there is one. It never takes the keyboard.
@@ -42,7 +43,7 @@ final class NotchPanel {
             panel = p
         }
         if let f = NSScreen.main?.visibleFrame { panel?.setFrameOrigin(NSPoint(x: f.midX - size.width / 2, y: f.maxY - size.height - drop)) }
-        panel?.orderFrontRegardless()
+        panel?.presentMacPadPanel()
     }
 
     func hide() { panel?.orderOut(nil) }
@@ -51,4 +52,20 @@ final class NotchPanel {
 /// The panel never becomes key, so the first click has to count.
 final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+extension NSPanel {
+    /// Only animate entry. Repositioning, keyboard handoff and hiding stay immediate.
+    func presentMacPadPanel() {
+        guard !isVisible else { orderFrontRegardless(); return }
+        let animate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        alphaValue = animate ? 0.72 : 1
+        orderFrontRegardless()
+        guard animate else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.14
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            animator().alphaValue = 1
+        }
+    }
 }

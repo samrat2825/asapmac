@@ -313,6 +313,7 @@ struct CardFace: View {
 
 /// Takes the pad's place: the cards in a stack, the front one's details behind Touch ID.
 struct CardsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var store = CardStore.shared
     let edit: (PaymentCard) -> Void
     @State private var copied = ""
@@ -335,7 +336,7 @@ struct CardsView: View {
                             .accessibilityLabel("Card ending \(card.number.suffix(4))")
                     }
                 }
-                .animation(.snappy, value: mid)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: mid)
                 if store.revealed {
                     HStack(spacing: 8) {
                         copy("Number", front.number)
