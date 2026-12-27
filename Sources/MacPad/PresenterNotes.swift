@@ -1,57 +1,40 @@
 import SwiftUI
 import AppKit
 
-/// A separate window so presenters can share just their slides. A display
-/// capture can still include it. Always start covered, even after reopening.
-final class PadPanel {
-    static let notes = PadPanel()
-    private var panel: NSPanel?
-
-    func toggle<Content: View>(_ title: String, @ViewBuilder content: () -> Content) {
-        if let panel, panel.isVisible {
-            panel.orderOut(nil)
-            self.panel = nil
-            return
-        }
-        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 340),
-                             styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
-                             backing: .buffered, defer: false)
-        window.title = title
-        window.isReleasedWhenClosed = false
-        window.hidesOnDeactivate = false
-        window.level = .floating
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        window.contentView = NSHostingView(rootView: CoveredPanel(content: content()))
-        window.contentMinSize = NSSize(width: 360, height: 300)
-        window.center()
-        panel = window
-        window.orderFrontRegardless()
-    }
-}
-
-private struct CoveredPanel<Content: View>: View {
-    let content: Content
+/// The back of the pad: the cue cards. Always covered to begin with. The pad is left out of screen captures,
+/// but a display may still be shared in ways that include it.
+struct NotesBack: View {
+    var editing: (Bool) -> Void = { _ in }
+    let close: () -> Void
     @State private var revealed = false
 
     var body: some View {
-        VStack(spacing: 12) {
-            if revealed {
-                HStack {
-                    Text("Visible in full-screen shares").font(.caption)
-                    Spacer()
-                    Button("Cover") { revealed = false }
+        VStack(spacing: 10) {
+            HStack {
+                Button("Close", action: close)
+                Spacer()
+                if revealed {
+                    Text("Visible in full-screen shares").font(.caption).foregroundStyle(.gray)
+                    Button("Cover") { revealed = false; editing(false) }
                 }
-                content
+            }
+            if revealed {
+                PresenterNotes(editingChanged: editing)
             } else {
+                Spacer()
                 Image(systemName: "rectangle.on.rectangle").font(.largeTitle)
                 Text("Check what you’re sharing").font(.headline)
                 Text("Share only your slides or browser tab. Anyone viewing this display may see this panel.")
                     .multilineTextAlignment(.center)
                 Button("Reveal") { revealed = true }
+                Spacer()
             }
         }
-        .padding()
+        .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.opacity(0.92), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
     }
 }
 
@@ -67,6 +50,7 @@ enum CueCards {
 }
 
 struct PresenterNotes: View {
+    var editingChanged: (Bool) -> Void = { _ in }   // the pad takes the keyboard only while editing
     @AppStorage("presenterNotes.text") private var text = ""
     @AppStorage("presenterNotes.size") private var size = 22.0
     @State private var editing = false
@@ -80,12 +64,13 @@ struct PresenterNotes: View {
             Button("Done") {
                 index = min(index, CueCards.pages(text).count - 1)
                 editing = false
+                editingChanged(false)
             }
         } else {
             let cards = CueCards.pages(text)
             let page = min(index, cards.count - 1)
             HStack {
-                Button("Edit") { editing = true }
+                Button("Edit") { editing = true; editingChanged(true) }
                 Spacer()
                 Stepper("Size \(Int(size))", value: $size, in: 14...44, step: 2)
             }

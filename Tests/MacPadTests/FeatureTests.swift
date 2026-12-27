@@ -1,0 +1,228 @@
+import XCTest
+@testable import MacPad
+
+final class FeatureTests: XCTestCase {
+    func testShelfScrollsToTheEndWithNoDeadSpot() {
+        func title(_ scroll: Double, _ x: Double) -> String {
+            let zones = Layout.zones(buttons: [.copy], shelfScroll: scroll)
+            return zones[Layout.zone(in: zones, at: CGPoint(x: x, y: 0.95))].title
+        }
+        XCTAssertEqual(title(0, 0.01), "Timer")
+        XCTAssertEqual(title(0, 0.99), "Screenshot")   // half in view, and still reachable
+        XCTAssertEqual(title(Layout.maxShelfScroll, 0.99), "AI Limits")
+        for scroll in stride(from: 0, through: Layout.maxShelfScroll, by: 7) {
+            for x in stride(from: 0.0, through: 1, by: 0.02) { XCTAssertFalse(title(scroll, x).isEmpty) }
+        }
+    }
+
+    func testCardNetworkIsReadFromTheNumber() {
+        XCTAssertEqual(CardNetwork.detect("4111111111111111"), .visa)
+        for n in ["51", "55", "2221", "2720"] { XCTAssertEqual(CardNetwork.detect(n), .mastercard) }
+        XCTAssertEqual(CardNetwork.detect("2721"), .other)
+        XCTAssertEqual(CardNetwork.detect("378282246310005"), .amex)
+        for n in ["607", "6521", "817", "508"] { XCTAssertEqual(CardNetwork.detect(n), .rupay) }
+        XCTAssertEqual(CardNetwork.detect(""), .other)
+    }
+
+    func testCardNumberIsCheckedAndMasked() {
+        XCTAssertTrue(PaymentCard.luhn("4111111111111111"))
+        XCTAssertFalse(PaymentCard.luhn("4111111111111112"))
+        XCTAssertFalse(PaymentCard.luhn("0000000000000000"))
+        var card = PaymentCard(number: "4111111111111111")
+        XCTAssertEqual(card.printed(reveal: false), "•••• •••• •••• 1111")
+        XCTAssertEqual(card.printed(reveal: true), "4111 1111 1111 1111")
+        card.number = "41"
+        XCTAssertEqual(card.printed(reveal: false), "•••• •••• •••• ••••")
+        card.number = "378282246310005"
+        XCTAssertEqual(card.printed(reveal: true), "3782 822463 10005")
+    }
+
+    func testCardExpiry() {
+        for text in ["8/28", "0828", "08/2028", "08 / 28"] { XCTAssertEqual(PaymentCard.expiry(text) ?? "", "08/28") }
+        for text in ["13/28", "0/28", "8", "08/8", "ab/cd", ""] { XCTAssertTrue(PaymentCard.expiry(text) == nil) }
+        let now = Date(timeIntervalSince1970: 1_798_000_000)   // December 2026
+        XCTAssertTrue(PaymentCard(expiry: "11/26").expired(now: now))
+        XCTAssertFalse(PaymentCard(expiry: "12/26").expired(now: now))
+    }
+
+    func testUsageNamesNeverCarryWhatAButtonOpens() {
+        XCTAssertEqual(Usage.name(.openApp("com.example.secret")), "openApp")
+        XCTAssertEqual(Usage.name(.openFolder("/Users/someone/private")), "openFolder")
+        XCTAssertEqual(Usage.name(.snippet(UUID())), "snippet")
+        XCTAssertEqual(Usage.name(.mirror), "mirror")
+    }
+
+    func testFeedbackLinkAddsOnlyTheVersions() {
+        XCTAssertEqual(Feedback.url("https://tally.so/r/abc", app: "1.0", macOS: "14.2")?.absoluteString ?? "", "https://tally.so/r/abc?app_version=1.0&macos_version=14.2")
+        XCTAssertTrue(Feedback.url("", app: "1", macOS: "14") == nil)
+        XCTAssertTrue(Feedback.url("file:///etc/passwd", app: "1", macOS: "14") == nil)
+    }
+
+    func testCardsFitTheScreenTheyAreOn() {
+        XCTAssertEqual(NotchPanel.fit(screenWidth: 1512), 1)              // 14", as drawn
+        XCTAssertEqual(NotchPanel.fit(screenWidth: 1728), 1728.0 / 1512)  // 16"
+        XCTAssertEqual(NotchPanel.fit(screenWidth: 3840), 1.35)
+        XCTAssertEqual(NotchPanel.fit(screenWidth: 1024), 0.85)
+    }
+
+    func testTimerIslandOpensOnlyWhenWanted() {
+        XCTAssertEqual(TimerModel.Island.running(ringing: false, hovering: false, age: 0, tucked: false), .open)
+        XCTAssertEqual(TimerModel.Island.running(ringing: false, hovering: false, age: 5, tucked: false), .compact)
+        XCTAssertEqual(TimerModel.Island.running(ringing: false, hovering: true, age: 5, tucked: false), .open)
+        XCTAssertEqual(TimerModel.Island.running(ringing: false, hovering: true, age: 0, tucked: true), .compact)
+        XCTAssertEqual(TimerModel.Island.running(ringing: true, hovering: false, age: 5, tucked: true), .open)
+    }
+
+    func testBreathIsThreeInThreeHeldFourOut() {
+        XCTAssertEqual(Breath(at: 0).second, 3)
+        XCTAssertEqual(Breath(at: 2.9).phase, .inhale)
+        XCTAssertEqual(Breath(at: 3).phase, .hold)
+        XCTAssertEqual(Breath(at: 3).fill, 1)
+        XCTAssertEqual(Breath(at: 6).phase, .exhale)
+        XCTAssertEqual(Breath(at: 6).second, 4)
+        XCTAssertEqual(Breath(at: 9.9).second, 1)
+        XCTAssertEqual(Breath(at: 10).phase, .inhale)
+    }
+
+    func testSpeedIsReadWhileTesting() {
+        let live = "Downlink: 9.343 Mbps, 0 RPM - Uplink: 0.000 Mbps, 0 RPM\r\u{1B}[2K\rDownlink: 1.2 Gbps, 0 RPM - Uplink: 57.216 Mbps, 0 RPM"
+        XCTAssertEqual(SpeedTest.reading(from: live), SpeedTest.Reading(down: 1200, up: 57))
+        XCTAssertEqual(SpeedTest.reading(from: "offline"), SpeedTest.Reading())
+    }
+
+    func testFavoriteMonogramsTellPeopleApart() {
+        func labels(_ names: String...) -> [String] {
+            let people = names.map { Favorite(name: $0, handle: "") }
+            return people.map { $0.monogram(among: people) }
+        }
+        XCTAssertEqual(labels("Asha Rao", "Bela Shah"), ["AR", "BS"])
+        XCTAssertEqual(labels("asha Rao", "Anil", "Anita"), ["As", "Anil", "Anit"])
+        XCTAssertEqual(labels("Asha Rao", "Asha Shah"), ["As R", "As S"])
+    }
+
+    func testFavoriteLinks() {
+        let p = Favorite(name: "Asha Rao", handle: "+91 98765-43210")
+        XCTAssertEqual(p.url(.facetime)?.absoluteString, "facetime://+919876543210")
+        XCTAssertEqual(p.url(.message)?.absoluteString, "imessage:+919876543210")
+        XCTAssertEqual(p.url(.whatsapp)?.absoluteString, "whatsapp://send?phone=919876543210")
+        XCTAssertEqual(p.initials, "AR")
+        XCTAssertNil(Favorite(name: "", handle: "98765 43210").url(.whatsapp))   // no country code
+        XCTAssertEqual(Favorite(name: "", handle: "0044 20 7946 0000").url(.whatsapp)?.absoluteString, "whatsapp://send?phone=442079460000")
+        let mail = Favorite(name: "", handle: "a.b@example.com")
+        XCTAssertEqual(mail.url(.facetime)?.absoluteString, "facetime://a.b@example.com")
+        XCTAssertNil(mail.url(.whatsapp))
+        XCTAssertNil(Favorite(name: "", handle: " + ").url(.facetime))
+    }
+
+    func testLimitsAreReadAsWhatIsLeft() {
+        let now = Date(timeIntervalSince1970: 1_798_352_000)   // 27 Dec 2026
+        let l = AILimits.parse("""
+        You are currently using your subscription
+
+        Current session: 13% used · resets Dec 27 at 12pm (Asia/Calcutta)
+        Current week (all models): 14% used · resets Jan 2, 2027 at 6:30am (Asia/Calcutta)
+        """, now: now)
+        XCTAssertEqual(l?.session?.left, 87)
+        XCTAssertEqual(l?.week?.left, 86)
+        XCTAssertEqual(l?.session?.resets, ISO8601DateFormatter().date(from: "2026-12-27T06:30:00Z"))
+        XCTAssertEqual(l?.week?.resets, ISO8601DateFormatter().date(from: "2027-01-02T01:00:00Z"))
+        let fresh = AILimits.parse("Current session: 0% used")
+        XCTAssertEqual(fresh?.session?.left, 100)
+        XCTAssertNil(fresh?.week)
+        XCTAssertNil(AILimits.parse("Not logged in"))
+    }
+
+    func testClickOpensTheButtonUnderTheFinger() {
+        let zones = Layout.zones(buttons: [.copy, .paste])
+        func at(_ x: Double, _ y: Double) -> Int { Layout.zone(in: zones, at: CGPoint(x: x, y: y)) }
+        func open(_ fingers: [(Int, CGPoint)]) -> String? { Layout.clicked(in: zones, fingers: fingers.map { (landed: $0.0, at: $0.1) }).map { zones[$0].title } }
+        let copy = CGPoint(x: 0.3, y: 0.65), paste = CGPoint(x: 0.7, y: 0.65), pad = CGPoint(x: 0.5, y: 0.3)
+        XCTAssertEqual(open([(at(0.3, 0.65), paste)]), "Paste")                 // slid from tile to tile
+        XCTAssertEqual(open([(at(0.5, 0.3), copy)]), "Copy")                    // slid from the pad
+        XCTAssertEqual(open([(at(0.3, 0.65), copy), (at(0.5, 0.3), pad)]), "Copy")   // thumb resting
+        XCTAssertNil(open([(0, copy)]))                                         // landed on a slider
+        XCTAssertNil(open([(at(0.5, 0.3), pad)]))
+    }
+
+    func testTodos() {
+        let store = UserDefaults(suiteName: "MacPadTests.todos")!
+        store.removePersistentDomain(forName: "MacPadTests.todos")
+        let todos = Todos(store: store)
+        todos.add("  ", priority: .high)
+        todos.add("Laundry", priority: .high)
+        todos.add("Mop", priority: nil)
+        XCTAssertEqual(todos.items.map(\.title), ["Mop", "Laundry"])
+        todos.toggle(todos.items[0].id)
+        XCTAssertEqual(todos.done.map(\.title), ["Mop"])
+        XCTAssertEqual(Todos(store: store).items, todos.items)
+        todos.remove(todos.items[0].id)
+        XCTAssertEqual(todos.items.map(\.title), ["Laundry"])
+    }
+
+    func testMascotSprites() {
+        for m in [Mascot.cat, .dog] {
+            for pose: Mascot.Pose in [.sit, .blink, .lie, .swipe, .walk(0), .walk(1), .walk(2), .walk(3)] {
+                let cells = m.pixels(pose).keys
+                XCTAssertFalse(cells.isEmpty)
+                XCTAssertTrue(cells.allSatisfy { (0..<Mascot.columns).contains($0.x) && (0..<Mascot.rows).contains($0.y) })
+            }
+        }
+        XCTAssertTrue(Mascot.none.pixels(.sit).isEmpty)
+        // A planted foot goes back exactly as far as the body goes forward.
+        for p in 0..<2 { XCTAssertEqual(Mascot.foot(p + 1).dx, Mascot.foot(p).dx - 1) }
+    }
+
+    func testPetOnlyMovesByStepping() {
+        var pet = Pet()
+        var roll = SystemRandomNumberGenerator()
+        for i in 0..<20000 {
+            let before = pet
+            if i % 900 == 0 { pet.perform(.run) }
+            pet.step(1.0 / 30, pointer: i % 700 < 100 ? 40 : nil) { .random(in: 0..<1, using: &roll) }
+            XCTAssertTrue((0...Pet.farthest).contains(pet.x))
+            XCTAssertLessThanOrEqual(abs(pet.x - before.x), Mascot.cell)
+            if pet.x != before.x { XCTAssertEqual(pet.frame, before.frame + 1) }
+        }
+        var waiting = Pet()
+        for _ in 0..<900 { waiting.step(0.1, pointer: 100) { 0.9 } }
+        let there = waiting
+        for _ in 0..<600 {
+            waiting.step(0.1, pointer: 100) { 0.9 }
+            XCTAssertEqual(waiting.x, there.x)
+            XCTAssertEqual(waiting.facing, there.facing)
+        }
+        var away = Pet()
+        away.perform(.run)
+        away.step(60)
+        XCTAssertLessThanOrEqual(Pet.home - away.x, 2 * Mascot.cell)     // no leap after the pad was away
+    }
+
+    func testPickedColourIsKeptAsHex() {
+        XCTAssertEqual(PaymentCard.hex(NSColor(srgbRed: 1, green: 0.5, blue: 0, alpha: 1)), 0xFF8000)
+        XCTAssertEqual(PaymentCard.hex(NSColor(white: 0, alpha: 1)), 0)
+    }
+
+    func testSpeedSummaryReplacesLiveSpeeds() {
+        let text = """
+            Downlink: 188.642 Mbps, 545 RPM - Uplink: 126.548 Mbps, 545 RPM
+            ==== SUMMARY ====
+            Uplink capacity: 128.867 Mbps
+            Downlink capacity: 189.495 Mbps
+            Responsiveness: Medium (110.011 milliseconds | 545 RPM)
+            Idle Latency: 34.369 milliseconds | 1745 RPM
+            """
+        XCTAssertEqual(SpeedTest.reading(from: text), SpeedTest.Reading(down: 189, up: 129, ping: 34, responsiveness: 545))
+    }
+
+    func testMascotTricks() {
+        XCTAssertEqual([1, 2, 3, 5].map(Mascot.Trick.init(clicks:)), [.speak, .swipe, .run, .run])
+    }
+
+    func testChatGPTLimits() {
+        XCTAssertNil(AILimits.reply(Data(#"{"method":"skills/changed"}"#.utf8))?.limits)
+        let line = #"{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":12.4,"windowDurationMins":300,"resetsAt":100},"secondary":{"usedPercent":40,"windowDurationMins":43200}}}}"#
+        XCTAssertEqual(AILimits.reply(Data(line.utf8))?.limits, AILimits.Limits(session: AILimits.Window(left: 88, resets: Date(timeIntervalSince1970: 100)), week: AILimits.Window(left: 60, resets: nil)))
+        XCTAssertNotNil(AILimits.reply(Data(#"{"id":1,"error":{"code":-1}}"#.utf8)))
+    }
+
+}

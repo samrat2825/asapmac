@@ -5,58 +5,13 @@ import Observation
 struct Config: Codable {
     var holdKey = HoldCombo.standard
     var scale: Double = 1          // pad size, 0.6...1.6
-    var opacity: Double = 0.6      // pad background
+    var opacity: Double = 0.5      // pad background
     var placement: Placement = .center
-    var layouts: [PadLayout] = [PadLayout()]
     var gestures: [Gesture] = [Gesture.s]
     var addedShutDown: Bool?   // S was offered to configs saved before it existed; deleting it must stick
     var snippets: [Snippet] = []
 
     enum Placement: String, Codable, CaseIterable { case left, center, right }
-
-    var defaultLayout: PadLayout { layouts.first(where: \.isDefault) ?? PadLayout() }
-    func layout(for bundleId: String?) -> PadLayout {
-        layouts.first { $0.app != nil && $0.app == bundleId } ?? layouts.first { $0.everywhere == true } ?? defaultLayout
-    }
-}
-
-/// The button row of the pad. The default one is fixed; the user's own layouts take over in one app or in all of them.
-struct PadLayout: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var app: String?          // bundle id
-    var appName: String?
-    var name: String?
-    var everywhere: Bool?     // replaces Default in every app that has no layout of its own
-    var buttons: [PadButton] = [PadButton(.previous), PadButton(.playPause), PadButton(.next), PadButton(.screenDraw)]
-
-    var isDefault: Bool { app == nil && name == nil && everywhere != true }
-    var title: String { name ?? appName ?? "Default" }
-}
-
-extension [PadLayout] {
-    /// Default is fixed: whatever an older version saved in it goes back to Previous, Play / Pause, Next, Draw.
-    mutating func resetDefault() {
-        if let i = firstIndex(where: \.isDefault) { self[i].buttons = PadLayout().buttons } else { insert(PadLayout(), at: 0) }
-    }
-
-    /// Puts layout `id` to use: "all" apps, "none", or one bundle id. Whichever layout had that spot gives it up.
-    mutating func use(_ id: UUID, in target: String, appName: String? = nil) {
-        for i in indices where !self[i].isDefault {
-            let mine = self[i].id == id
-            let had = target == "all" ? self[i].everywhere == true : self[i].app == target
-            guard mine || had else { continue }
-            self[i].name = self[i].title   // keeps it named, and apart from Default, once it has no app
-            self[i].everywhere = mine && target == "all" ? true : nil
-            self[i].app = mine && target != "all" && target != "none" ? target : nil
-            self[i].appName = self[i].app == nil ? nil : appName
-        }
-    }
-}
-
-struct PadButton: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var action: ActionSpec
-    init(_ action: ActionSpec) { self.action = action }
 }
 
 struct Snippet: Codable, Identifiable {
@@ -78,10 +33,13 @@ struct Gesture: Codable, Identifiable {
 }
 
 enum ActionSpec: Codable, Hashable {
-    case playPause, next, previous, screenDraw, presenterNotes, miniGames, mirror
+    case playPause, next, previous, screenDraw, presenterNotes, miniGames, mirror, musicCards, timer
+    case breathe, speed, contacts, aiLimits, cards, tasks
     case undo, redo, copy, paste, selectAll, screenshot, spotlight, newTab, closeTab, lockScreen, missionControl
     case snippet(UUID)
     case shutDown
+    case widget(String)   // file name in the widgets folder; on the shelf only, never saved
+
     case openApp(String)   // bundle id
     case openFolder(String)   // path
 
@@ -91,18 +49,37 @@ enum ActionSpec: Codable, Hashable {
         case .presenterNotes: "Presenter Notes"
         case .miniGames: "Bolt Run"
         case .mirror: "Mirror"
+        case .musicCards: "Music Cards"
+        case .timer: "Timer"
+        case .breathe: "Breathing"
+        case .speed: "Speed Test"
+        case .contacts: "Favorites"
+        case .tasks: "My Tasks"
+        case .cards: "Cards"
+        case .aiLimits: "AI Limits"
         case .undo: "Undo"; case .redo: "Redo"; case .copy: "Copy"; case .paste: "Paste"; case .selectAll: "Select All"
         case .screenshot: "Screenshot"; case .spotlight: "Spotlight"; case .newTab: "New Tab"; case .closeTab: "Close Tab"
         case .lockScreen: "Lock Screen"; case .missionControl: "Mission Control"; case .shutDown: "Shut Down"
         case .snippet(let id): Store.shared.config.snippets.first { $0.id == id }?.title ?? "Snippet"
         case .openApp(let b): Store.appName(b)
+        case .widget(let f): (f as NSString).deletingPathExtension
         case .openFolder(let p): URL(fileURLWithPath: p).lastPathComponent
         }
     }
 
-    var opensSomething: Bool {
-        switch self { case .openApp, .openFolder: true; default: false }
+    private static var icons: [String: NSImage] = [:]   // the pad redraws on every touch frame
+
+    /// The app's own icon, for a button that opens one.
+    var appIcon: NSImage? {
+        guard case .openApp(let b) = self else { return nil }
+        if let icon = Self.icons[b] { return icon }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: b) else { return nil }
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        Self.icons[b] = icon
+        return icon
     }
+
+    var isWidget: Bool { if case .widget = self { true } else { false } }
 
     var symbol: String {
         switch self {
@@ -110,20 +87,29 @@ enum ActionSpec: Codable, Hashable {
         case .presenterNotes: "note.text"
         case .miniGames: "gamecontroller"
         case .mirror: "person.crop.square"
+        case .musicCards: "music.note.list"
+        case .timer: "alarm"
+        case .breathe: "wind"
+        case .speed: "gauge.with.dots.needle.67percent"
+        case .contacts: "person.2.fill"
+        case .tasks: "checklist"
+        case .cards: "creditcard.fill"
+        case .aiLimits: "sparkles"
         case .undo: "arrow.uturn.backward"; case .redo: "arrow.uturn.forward"; case .copy: "doc.on.doc"; case .paste: "doc.on.clipboard"
         case .selectAll: "selection.pin.in.out"; case .screenshot: "camera.viewfinder"; case .spotlight: "magnifyingglass"
         case .newTab: "plus.rectangle"; case .closeTab: "xmark.rectangle"; case .lockScreen: "lock.fill"; case .missionControl: "rectangle.3.group"; case .shutDown: "power"
         case .snippet: "text.quote"; case .openApp: "app.fill"
+        case .widget: "chart.xyaxis.line"
         case .openFolder: "folder.fill"
         }
     }
 
     /// Every action a button or gesture can be given, snippets and running apps included.
     static func palette() -> [ActionSpec] {
-        let fixed: [ActionSpec] = [.playPause, .next, .previous, .screenDraw, .presenterNotes, .miniGames, .mirror, .undo, .redo, .copy, .paste, .selectAll, .screenshot, .spotlight, .newTab, .closeTab, .lockScreen, .missionControl, .shutDown]
+        let fixed: [ActionSpec] = [.playPause, .next, .previous, .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .undo, .redo, .copy, .paste, .selectAll, .screenshot, .spotlight, .newTab, .closeTab, .lockScreen, .missionControl, .shutDown]
         let snippets = Store.shared.config.snippets.map { ActionSpec.snippet($0.id) }
         let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier).sorted().map { ActionSpec.openApp($0) }
-        let folders = (Store.shared.draft ?? Store.shared.config.layouts).flatMap(\.buttons).map(\.action)
+        let folders = Store.shared.config.gestures.map(\.action)
             .filter { if case .openFolder = $0 { true } else { false } }
         return fixed + snippets + apps + Set(folders).sorted { $0.title < $1.title }
     }
@@ -133,8 +119,6 @@ enum ActionSpec: Codable, Hashable {
     static let shared = Store()
     var config: Config { didSet { save(); onChange?() } }
     @ObservationIgnored var onChange: (() -> Void)?
-    var draft: [PadLayout]? { didSet { onChange?() } }   // unsaved Buttons edits, nil when there are none
-    var editing: UUID? { didSet { onChange?() } }        // layout open in Settings, previewed on the pad
 
     private static let url: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "MacPad")
@@ -148,7 +132,6 @@ enum ActionSpec: Codable, Hashable {
             if !config.gestures.contains(where: { $0.action == .shutDown }) { config.gestures.append(.s) }
             config.addedShutDown = true
         }
-        config.layouts.resetDefault()
         // Z → Undo used to be built in. Only that exact one goes: a Z the user taught has its own strokes.
         config.gestures.removeAll { $0.action == .undo && $0.samples == Gesture.z.samples }
     }

@@ -1,12 +1,12 @@
 import AppKit
+import AudioToolbox
 
 enum Actions {
-    /// Runs a button or gesture action. `.screenDraw`, `.mirror` and `.miniGames` are the Controller's and are ignored here.
+    /// Runs a button or gesture action. `.screenDraw`, `.mirror`, `.miniGames`, `.musicCards`, `.timer`, `.breathe`, `.speed`, `.contacts`, `.cards`, `.aiLimits`, `.tasks`, `.widget` and `.presenterNotes` are the Controller's and are ignored here.
     static func perform(_ a: ActionSpec) {
         switch a {
         case .playPause: mediaKey(16); case .next: mediaKey(17); case .previous: mediaKey(18)   // NX_KEYTYPE_PLAY, NEXT, PREVIOUS
-        case .screenDraw, .mirror, .miniGames: break
-        case .presenterNotes: PadPanel.notes.toggle("Presenter Notes") { PresenterNotes() }
+        case .screenDraw, .mirror, .miniGames, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .presenterNotes, .widget: break
         case .undo: key(6, .maskCommand); case .redo: key(6, [.maskCommand, .maskShift])
         case .copy: key(8, .maskCommand); case .paste: key(9, .maskCommand); case .selectAll: key(0, .maskCommand)
         case .screenshot: key(20, [.maskCommand, .maskShift])       // ⇧⌘3, the whole screen
@@ -56,8 +56,10 @@ enum Actions {
     static func level(_ s: Dial) -> Double {
         switch s {
         case .volume:
-            // shortcut: AppleScript costs ~20 ms a call, fine for a slider that updates every 2%; move to CoreAudio if it ever lags
-            return Double(NSAppleScript(source: "output volume of (get volume settings)")?.executeAndReturnError(nil).int32Value ?? 0) / 100
+            var v: Float32 = 0, size = UInt32(MemoryLayout<Float32>.size)
+            var at = volumeAddress
+            AudioObjectGetPropertyData(outputDevice, &at, 0, nil, &size, &v)
+            return Double(v)
         case .brightness:
             var b: Float = 0
             if let f = displayServices("DisplayServicesGetBrightness") {
@@ -70,12 +72,25 @@ enum Actions {
     static func setLevel(_ s: Dial, _ v: Double) {
         switch s {
         case .volume:
-            NSAppleScript(source: "set volume output volume \(Int((v * 100).rounded()))")?.executeAndReturnError(nil)
+            var volume = Float32(v)
+            var at = volumeAddress
+            AudioObjectSetPropertyData(outputDevice, &at, 0, nil, UInt32(MemoryLayout<Float32>.size), &volume)
         case .brightness:
             if let f = displayServices("DisplayServicesSetBrightness") {
                 _ = unsafeBitCast(f, to: (@convention(c) (CGDirectDisplayID, Float) -> Int32).self)(CGMainDisplayID(), Float(v))
             }
         }
+    }
+
+    // CoreAudio, not AppleScript: a call costs well under a millisecond, so the slider can follow the finger.
+    private static let volumeAddress = AudioObjectPropertyAddress(mSelector: kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+                                                                  mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+    private static var outputDevice: AudioObjectID {
+        var id = AudioObjectID(0), size = UInt32(MemoryLayout<AudioObjectID>.size)
+        var at = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &at, 0, nil, &size, &id)
+        return id
     }
 
     // Private framework; it is how Control Center sets brightness. External displays without DDC are ignored.

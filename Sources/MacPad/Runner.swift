@@ -25,7 +25,7 @@ struct Runner {
     private var untilNext = 60.0        // ground still to run before the next obstacle
 
     var score: Int { Int(distance / 5) }
-    var night: Bool { score / 1000 % 2 == 1 }   // white on black from 1000, day again at 2000, and so on
+    var night: Bool { score / 1000 % 2 == 1 }   // the colours swap at 1000, back at 2000, and so on
     var speed: Double { min(45 + Double(score) * 0.09, 180) }   // tops out at score 1500
 
     init(best: Int = 0) { self.best = best }
@@ -69,8 +69,9 @@ struct RunnerView: View {
 
     var body: some View {
         Canvas { c, size in
-            let u = size.width / 100, ground = size.height * 0.78
-            let ink: Color = game.night ? .white : .black, paper: Color = game.night ? .black : .white
+            let u = size.width / 100, ground = size.height * 0.68
+            let dark = !game.night   // white on black to start with
+            let ink: Color = dark ? .white : .black, paper: Color = dark ? .black : .white
             func box(_ x: Double, _ above: Double, _ w: Double, _ h: Double) -> CGRect {
                 CGRect(x: x * u, y: ground - (above + h) * u, width: w * u, height: h * u)
             }
@@ -83,7 +84,7 @@ struct RunnerView: View {
                 let x = 100 - (game.distance + Double(i) * 13).truncatingRemainder(dividingBy: 104)
                 fill(CGRect(x: x * u, y: ground + Double(3 + i % 3 * 2) * u, width: Double(1 + i % 2) * u, height: 1.5), radius: 0)
             }
-            if game.night {   // a crescent moon and a few stars that twinkle
+            if dark {   // a crescent moon and a few stars that twinkle
                 fill(box(70, 36, 6, 6), radius: 3); fill(box(72, 37.5, 6, 6), paper, radius: 3)
                 for i in 0..<7 where (Int(game.distance / 40) + i) % 5 != 0 {
                     fill(box(Double((i * 29 + 11) % 96), Double(28 + (i * 11) % 17), 0.6, 0.6), radius: 0.3)
@@ -153,20 +154,15 @@ struct RunnerView: View {
                 }
             }
 
-            func label(_ s: String, size: Double, at p: CGPoint, anchor: UnitPoint = .center) {
-                c.draw(Text(s).font(.system(size: size, weight: .bold, design: .monospaced)).foregroundColor(ink), at: p, anchor: anchor)
+            func label(_ s: String, size: Double, at p: CGPoint) {
+                c.draw(Text(s).font(.system(size: size, weight: .bold, design: .monospaced)).foregroundColor(ink), at: p)
             }
-            // Every hundred the score blinks and says so.
-            let milestone = game.score >= 100 && game.score % 100 < 15 && !game.over
-            if !milestone || game.score % 6 < 3 {
-                label(String(format: "HI %05d  %05d", max(game.best, game.score), game.score), size: 3.4 * u, at: CGPoint(x: size.width - 4 * u, y: 6 * u), anchor: .trailing)
-            }
-            if milestone { label("★ \(game.score / 100 * 100)", size: 3 * u, at: CGPoint(x: size.width - 4 * u, y: 11 * u), anchor: .trailing) }
+            if game.score >= 100 && game.score % 100 < 15 && !game.over { label("★ \(game.score / 100 * 100)", size: 3 * u, at: CGPoint(x: size.width / 2, y: 7 * u)) }
             if game.over {
                 label("GAME OVER", size: 6 * u, at: CGPoint(x: size.width / 2, y: size.height * 0.32))
                 label("Space to run again", size: 3.2 * u, at: CGPoint(x: size.width / 2, y: size.height * 0.44))
             } else if game.score < 20 {
-                label("Space to jump · Esc to close", size: 3.2 * u, at: CGPoint(x: size.width / 2, y: size.height * 0.3))
+                label("Space to jump", size: 3.2 * u, at: CGPoint(x: size.width / 2, y: size.height * 0.3))
             }
         }
         .accessibilityLabel("Bolt Run, score \(game.score)")

@@ -1,43 +1,111 @@
+import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The settings window: Pad, Buttons, Gestures, Snippets.
+/// The settings window: General, Gestures, Snippets, Widgets.
 struct SettingsView: View {
     @Bindable var store = Store.shared
     let controller: Controller
+    var usage: UsageSwitch?
+    @AppStorage("settings.tab") private var tab = 0
 
     var body: some View {
-        TabView {
-            padTab.tabItem { Label("Pad", systemImage: "rectangle.and.hand.point.up.left.filled") }
-            ButtonsTab(store: store).tabItem { Label("Buttons", systemImage: "square.grid.3x1.below.line.grid.1x2") }
-            GesturesTab(store: store, controller: controller).tabItem { Label("Gestures", systemImage: "scribble") }
-            SnippetsTab(store: store).tabItem { Label("Snippets", systemImage: "text.quote") }
+        TabView(selection: $tab) {
+            GeneralTab(store: store, usage: usage).tabItem { Text("General") }.tag(0)
+            GesturesTab(store: store, controller: controller).tabItem { Text("Gestures") }.tag(2)
+            SnippetsTab(store: store).tabItem { Text("Snippets") }.tag(3)
+            WidgetsTab().tabItem { Text("Widgets") }.tag(5)
         }
-        .frame(width: 560, height: 500)
+        .frame(width: 560, height: 640)
         .padding()
+        .onAppear { if tab == 1 || tab == 4 { tab = 0 } }   // tabs that are gone
     }
+}
 
-    private var padTab: some View {
+/// The "share usage" setting, handed in so this file needs no package. nil when there is nowhere to send to.
+struct UsageSwitch {
+    let isOn: () -> Bool   // read each time: the window is kept, so a copy would go stale
+    let note: String
+    let set: (Bool) -> Void
+}
+
+struct GeneralTab: View {
+    @Bindable var store: Store
+    let usage: UsageSwitch?
+    @AppStorage("mascot") private var mascot = Mascot.cat
+    @State private var login = false
+    @State private var sharing = false
+
+    var body: some View {
         Form {
             Section {
                 HoldKeyRow(key: $store.config.holdKey)
+            } header: {
+                Text("Activation")
             } footer: {
-                Text("Hold it to show the pad. Double-tap to lock the pad on, double-tap again to release. A locked pad can be clicked and dragged with the pointer.")
-                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                note("Hold to show the pad. Double-tap to lock it on, double-tap again to release. A locked pad can be clicked and dragged with the pointer.")
             }
             Section("Appearance") {
+                Picker("Mascot", selection: $mascot) { ForEach(Mascot.allCases, id: \.self) { Text($0.title) } }.pickerStyle(.segmented)
                 Picker("Placement", selection: $store.config.placement) { ForEach(Config.Placement.allCases, id: \.self) { Text($0.rawValue.capitalized) } }.pickerStyle(.segmented)
-                LabeledContent("Size") {
-                    Slider(value: $store.config.scale, in: 0.6...1.6).accessibilityLabel("Size")
-                    Text("\(Int((store.config.scale * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
-                }
-                LabeledContent("Opacity") {
-                    Slider(value: $store.config.opacity, in: 0.2...1).accessibilityLabel("Opacity")
-                    Text("\(Int((store.config.opacity * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+                percentSlider("Size", $store.config.scale, 0.6...1.6)
+                percentSlider("Opacity", $store.config.opacity, 0.2...1)
+            }
+            Section("System") {
+                Toggle("Launch at login", isOn: Binding(get: { login }, set: setLogin))
+            }
+            if let usage {
+                Section {
+                    Toggle("Share anonymous usage", isOn: Binding(get: { sharing }, set: { sharing = $0; usage.set($0) }))
+                } header: {
+                    Text("Privacy")
+                } footer: {
+                    note(usage.note)
                 }
             }
         }
         .formStyle(.grouped)
+        .onAppear { login = SMAppService.mainApp.status == .enabled; sharing = usage?.isOn() ?? false }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func percentSlider(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
+        LabeledContent(title) {
+            Slider(value: value, in: range).labelsHidden().frame(width: 200).accessibilityLabel(title)
+            Text("\(Int((value.wrappedValue * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+        }
+    }
+
+    private func setLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch { NSLog("MacPad: launch at login failed: \(error)") }
+        login = SMAppService.mainApp.status == .enabled
+    }
+}
+
+/// The + and − under a list, with room for the list's other controls after them.
+struct ListBar<Extra: View>: View {
+    var canAdd = true
+    var canRemove: Bool
+    let add: () -> Void
+    let remove: () -> Void
+    @ViewBuilder var extra: Extra
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ControlGroup {
+                Button(action: add) { Image(systemName: "plus").frame(width: 14, height: 14) }
+                    .disabled(!canAdd).accessibilityLabel("Add")
+                Button(action: remove) { Image(systemName: "minus").frame(width: 14, height: 14) }
+                    .disabled(!canRemove).accessibilityLabel("Remove")
+            }
+            .fixedSize()
+            extra
+        }
     }
 }
 
@@ -55,7 +123,7 @@ struct HoldKeyRow: View {
                 .font(.body.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 3)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             Button(monitor == nil ? "Change…" : "Cancel") { monitor == nil ? record() : stop() }
-            if key != .standard { Button("Reset to Right ⌘") { key = .standard; stop() } }
+            if key != .standard { Button("Reset") { key = .standard; stop() }.help("Back to Right ⌘") }
         }
         .onDisappear { stop() }
         if monitor != nil { Text(hint).font(.caption).foregroundStyle(.secondary) }
@@ -89,146 +157,43 @@ struct HoldKeyRow: View {
     }
 }
 
-struct ButtonsTab: View {
-    @Bindable var store: Store
-    @State private var layoutId: UUID = Store.shared.config.defaultLayout.id
-
-    /// The draft if there is one, else what is saved. Editing back to the saved state drops the draft.
-    private var layouts: Binding<[PadLayout]> {
-        Binding(get: { store.draft ?? store.config.layouts }, set: { store.draft = $0 == store.config.layouts ? nil : $0 })
-    }
-    private var index: Int { layouts.wrappedValue.firstIndex { $0.id == layoutId } ?? 0 }
-
-    private func addFolder() {
-        guard let path = choosePath(folder: true)?.path(percentEncoded: false) else { return }
-        let action = ActionSpec.openFolder(path)
-        if !layouts.wrappedValue[index].buttons.contains(where: { $0.action == action }) { layouts.wrappedValue[index].buttons.append(PadButton(action)) }
-    }
-
-    private var layout: PadLayout { layouts.wrappedValue[index] }
-
-    private var runningApps: [NSRunningApplication] {
-        NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil }
-            .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
-    }
-
-    private var name: Binding<String> {
-        Binding(get: { layout.title }, set: { layouts.wrappedValue[index].name = $0 })
-    }
-
-    private var usedIn: Binding<String> {
-        Binding(get: { layout.everywhere == true ? "all" : layout.app ?? "none" },
-                set: { target in layouts.wrappedValue.use(layoutId, in: target, appName: Store.appName(target)) })
-    }
-
-    private func newLayout() {
-        var l = store.config.defaultLayout
-        l.id = UUID(); l.name = "Layout \(layouts.wrappedValue.count)"
-        layouts.wrappedValue.append(l)
-        layouts.wrappedValue.use(l.id, in: "all")
-        layoutId = l.id
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Picker("Layout", selection: $layoutId) {
-                    ForEach(layouts.wrappedValue) { Text($0.title.isEmpty ? "Untitled" : $0.title).tag($0.id) }
-                }
-                Button("New layout") { newLayout() }
-                if !layout.isDefault {
-                    Button("Remove layout", role: .destructive) { layouts.wrappedValue.remove(at: index); layoutId = store.config.defaultLayout.id }
-                }
-            }
-            if !layout.isDefault {
-                HStack {
-                    TextField("Name", text: name)
-                    Picker("Use in", selection: usedIn) {
-                        Text("All apps").tag("all")
-                        Text("Nowhere").tag("none")
-                        Divider()
-                        ForEach(runningApps, id: \.processIdentifier) { Text($0.localizedName ?? $0.bundleIdentifier!).tag($0.bundleIdentifier!) }
-                        if let app = layout.app, !runningApps.contains(where: { $0.bundleIdentifier == app }) { Text(layout.appName ?? app).tag(app) }
-                    }
-                }
-            }
-            Text(layout.isDefault ? "Default is fixed. Click New layout to make your own."
-                 : "Up to 8 buttons, 4 to a page: swipe the top row with two fingers for more.").font(.caption).foregroundStyle(.secondary)
-            List {
-                ForEach(layouts[index].buttons) { $b in
-                    HStack {
-                        // One button per app or folder in a layout: hide the ones the other buttons already open.
-                        ActionPicker(action: $b.action, taken: Set(layout.buttons.map(\.action).filter(\.opensSomething)))
-                        Button { layouts.wrappedValue[index].buttons.removeAll { $0.id == b.id } } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless).accessibilityLabel("Remove button")
-                    }
-                }
-                .onMove { layouts.wrappedValue[index].buttons.move(fromOffsets: $0, toOffset: $1) }
-                .onDelete { layouts.wrappedValue[index].buttons.remove(atOffsets: $0) }
-            }
-            .card()
-            .disabled(layout.isDefault)
-            .id(layoutId)   // layouts copied from Default share button ids: without this, rows stay bound to the previous layout
-            HStack {
-                Group {
-                    Button("Add button") { layouts.wrappedValue[index].buttons.append(PadButton(.copy)) }
-                    Button("Add folder…") { addFolder() }
-                }
-                .disabled(layout.isDefault || layout.buttons.count >= 8)
-                Spacer()
-                Button("Discard") { store.draft = nil; if !store.config.layouts.contains(where: { $0.id == layoutId }) { layoutId = store.config.defaultLayout.id } }
-                    .disabled(store.draft == nil)
-                Button("Save") { if let d = store.draft { store.config.layouts = d; store.draft = nil } }
-                    .keyboardShortcut("s").disabled(store.draft == nil)
-            }
-        }
-        .onAppear { store.editing = layoutId }
-        .onChange(of: layoutId) { store.editing = layoutId }
-        .onDisappear { store.editing = nil }
-    }
-}
-
 /// Plain actions first, then Applications and Folders as submenus.
 struct ActionPicker: View {
     @Binding var action: ActionSpec
-    var taken: Set<ActionSpec> = []
 
     private var choices: [ActionSpec] {
         let all = ActionSpec.palette()
-        // The current action stays listed even if taken, or its app is not running, so it keeps its tick.
-        return all.filter { $0 == action || !taken.contains($0) } + (all.contains(action) ? [] : [action])
+        // The current action stays listed even if its app is not running, so it keeps its tick.
+        return all + (all.contains(action) ? [] : [action])
     }
 
     var body: some View {
         let choices = choices
         Menu {
-            ForEach(choices.filter { !$0.opensSomething }, id: \.self) { item($0) }
+            ForEach(choices.filter { if case .openApp = $0 { false } else if case .openFolder = $0 { false } else { true } }, id: \.self) { item($0) }
             Divider()
             Menu("Applications") {
                 ForEach(choices.filter { if case .openApp = $0 { true } else { false } }.sorted { $0.title < $1.title }, id: \.self) { item($0) }
                 Divider()
                 Button("Choose app…") {
-                    if let url = choosePath(folder: false), let id = Bundle(url: url)?.bundleIdentifier { pick(.openApp(id)) }
+                    if let url = choosePath(folder: false), let id = Bundle(url: url)?.bundleIdentifier { action = .openApp(id) }
                 }
             }
             Menu("Folders") {
                 ForEach(choices.filter { if case .openFolder = $0 { true } else { false } }, id: \.self) { item($0) }
                 Divider()
                 Button("Choose folder…") {
-                    if let url = choosePath(folder: true) { pick(.openFolder(url.path(percentEncoded: false))) }
+                    if let url = choosePath(folder: true) { action = .openFolder(url.path(percentEncoded: false)) }
                 }
             }
         } label: {
             Label(action.title, systemImage: action.symbol)
         }
+        .fixedSize()
     }
 
     private func item(_ a: ActionSpec) -> some View {
         Toggle(isOn: Binding(get: { a == action }, set: { _ in action = a })) { Label(a.title, systemImage: a.symbol) }
-    }
-
-    private func pick(_ a: ActionSpec) {
-        if !taken.contains(a) { action = a }
     }
 }
 
@@ -250,40 +215,53 @@ struct GesturesTab: View {
     let controller: Controller
     @State private var name = ""
     @State private var action: ActionSpec = .undo
+    @State private var selected: Gesture.ID?
+
+    private func removeSelected() {
+        store.config.gestures.removeAll { $0.id == selected }
+        selected = nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            List {
+            Text("Shapes drawn in the middle of the pad, and what each one does.").font(.caption).foregroundStyle(.secondary)
+            List(selection: $selected) {
                 ForEach($store.config.gestures) { $g in
                     HStack {
                         ShapeThumbnail(points: g.samples.first ?? [])
-                        Text(g.name).frame(width: 100, alignment: .leading)
+                        Text(g.name)
+                        Spacer()
                         ActionPicker(action: $g.action)
-                        Button { store.config.gestures.removeAll { $0.id == g.id } } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless).accessibilityLabel("Remove gesture")
                     }
                     .padding(.vertical, 2)
                 }
-                .onDelete { store.config.gestures.remove(atOffsets: $0) }
             }
+            .onDeleteCommand { removeSelected() }
             .card()
             if let samples = controller.state.recording {
                 if samples.count < 3 {
-                    Text("Hold the key and draw your shape in the middle of the pad. \(samples.count)/3 done.").font(.callout)
-                    Button("Cancel") { stopTeaching() }
+                    HStack {
+                        Text("Hold the key and draw your shape in the middle of the pad. \(samples.count)/3 done.").font(.callout)
+                        Spacer()
+                        Button("Cancel") { stopTeaching() }
+                    }
                 } else {
                     HStack {
-                        TextField("Name", text: $name).frame(width: 120)
+                        TextField("Name", text: $name).textFieldStyle(.roundedBorder).frame(width: 160)
                         ActionPicker(action: $action)
+                        Spacer()
+                        Button("Cancel") { stopTeaching() }
                         Button("Save") {
                             store.config.gestures.append(Gesture(name: name.isEmpty ? "Shape" : name, action: action, samples: samples))
                             stopTeaching()
                         }
-                        Button("Cancel") { stopTeaching() }
+                        .buttonStyle(.borderedProminent)
                     }
                 }
             } else {
-                Button("Teach a new shape") { controller.state.recording = []; controller.state.message = "Draw it 1/3" }
+                ListBar(canRemove: store.config.gestures.contains { $0.id == selected },
+                        add: { controller.state.recording = []; controller.state.message = "Draw it 1/3" },
+                        remove: removeSelected) {}
             }
         }
     }
@@ -297,59 +275,79 @@ struct GesturesTab: View {
 
 struct SnippetsTab: View {
     @Bindable var store: Store
-    @State private var title = ""
-    @State private var text = ""
-    @State private var editing: UUID?     // the snippet in the fields, nil while adding a new one
+    @State private var selected: Snippet.ID?
+    @State private var editing: Snippet?     // the one in the sheet, saved or new
 
-    private var complete: Bool { [title, text].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+    private func removeSelected() {
+        store.config.snippets.removeAll { $0.id == selected }
+        selected = nil
+    }
+
+    private func edit(_ id: Snippet.ID?) { editing = store.config.snippets.first { $0.id == id } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Text a button types for you. Give a button the snippet under Buttons.").font(.caption).foregroundStyle(.secondary)
-            List {
+            Text("Text MacPad types for you. Give a shape the snippet under Gestures.").font(.caption).foregroundStyle(.secondary)
+            List(selection: $selected) {
                 ForEach(store.config.snippets) { s in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(s.title).font(.headline)
-                            Text(s.text).lineLimit(1).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button { editing = s.id; title = s.title; text = s.text } label: { Image(systemName: "pencil") }
-                            .buttonStyle(.borderless).accessibilityLabel("Edit snippet")
-                        Button { store.config.snippets.removeAll { $0.id == s.id }; if editing == s.id { clear() } } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless).accessibilityLabel("Remove snippet")
+                    VStack(alignment: .leading) {
+                        Text(s.title).font(.headline)
+                        Text(s.text).lineLimit(1).foregroundStyle(.secondary)
                     }
                 }
             }
+            .contextMenu(forSelectionType: Snippet.ID.self) { ids in
+                if let id = ids.first { Button("Edit…") { edit(id) } }
+            } primaryAction: { edit($0.first) }
+            .onDeleteCommand { removeSelected() }
             .card()
             .overlay { if store.config.snippets.isEmpty { Text("No snippets yet").foregroundStyle(.secondary) } }
-            TextField("Name", text: $title)
-            TextField("Text to type", text: $text, axis: .vertical).lineLimit(2...4)
-            HStack {
-                Button(editing == nil ? "Add snippet" : "Save snippet") { save() }.disabled(!complete)
-                if editing != nil { Button("Cancel") { clear() } }
-                if !complete { Text("A snippet needs a name and text.").font(.caption).foregroundStyle(.secondary) }
+            ListBar(canRemove: store.config.snippets.contains { $0.id == selected },
+                    add: { editing = Snippet(title: "", text: "") },
+                    remove: removeSelected) {
+                Button("Edit…") { edit(selected) }.disabled(!store.config.snippets.contains { $0.id == selected })
+            }
+        }
+        .sheet(item: $editing) { snippet in
+            SnippetSheet(snippet: snippet) { new in
+                if let i = store.config.snippets.firstIndex(where: { $0.id == new.id }) { store.config.snippets[i] = new }
+                else { store.config.snippets.append(new) }
             }
         }
     }
+}
 
-    private func save() {
-        if let i = store.config.snippets.firstIndex(where: { $0.id == editing }) {
-            store.config.snippets[i].title = title
-            store.config.snippets[i].text = text
-        } else {
-            store.config.snippets.append(Snippet(title: title, text: text))
+struct SnippetSheet: View {
+    @State var snippet: Snippet
+    let save: (Snippet) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var complete: Bool { [snippet.title, snippet.text].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Name")
+            TextField("Name", text: $snippet.title)
+            Text("Text to type")
+            TextField("Text to type", text: $snippet.text, axis: .vertical).lineLimit(4...8)
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { save(snippet); dismiss() }.keyboardShortcut(.defaultAction).disabled(!complete)
+            }
+            .padding(.top, 8)
         }
-        clear()
+        .textFieldStyle(.roundedBorder)
+        .labelsHidden()
+        .padding(20)
+        .frame(width: 380)
     }
-
-    private func clear() { title = ""; text = ""; editing = nil }
 }
 
 extension View {
     /// The rounded, outlined box every list in Settings sits in.
     func card() -> some View {
-        listStyle(.inset(alternatesRowBackgrounds: true))
+        listStyle(.inset)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator))
     }

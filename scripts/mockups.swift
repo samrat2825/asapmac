@@ -34,13 +34,13 @@ struct Desk<Content: View>: View {
 }
 
 func pad(_ state: PadState) -> some View {
-    PadView(state: state).frame(width: 380, height: 270).offset(y: 60)
+    PadView(state: state).scaleEffect(0.6).frame(width: 352, height: 290).offset(y: 20)
 }
 
 @main @MainActor struct Mockups {
     static func main() {
     // 1. Hero: finger on the volume slider.
-    let zones = Layout.zones(buttons: PadLayout().buttons.map(\.action))
+    let zones = Layout.zones(buttons: Layout.row)
     let hero = PadState()
     hero.zones = zones
     hero.levels = [.brightness: 0.7, .volume: 0.55]
@@ -49,7 +49,7 @@ func pad(_ state: PadState) -> some View {
     png(Desk("Hold Right ⌘ and slide a finger on the right edge: volume") { pad(hero) }, "hero")
 
     // 2. Shape: a Z drawn in the middle.
-    let zStroke = [CGPoint(x: 0.3, y: 0.62), CGPoint(x: 0.7, y: 0.62), CGPoint(x: 0.3, y: 0.18), CGPoint(x: 0.7, y: 0.18)]
+    let zStroke = [CGPoint(x: 0.3, y: 0.48), CGPoint(x: 0.7, y: 0.48), CGPoint(x: 0.3, y: 0.1), CGPoint(x: 0.7, y: 0.1)]
     let shape = PadState()
     shape.zones = zones
     shape.levels = [.brightness: 0.7, .volume: 0.55]

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// Holds the chosen key down: the trackpad becomes the pad. Double-tap the key: the pad locks on until the next double-tap.
 final class Controller {
@@ -10,6 +11,19 @@ final class Controller {
     }
 
     let state = PadState()
+    private let music = Music()
+    private let mirror = Mirror()
+    private let timer = TimerModel()
+    private let speed = SpeedTest()
+    private let limits = AILimits()
+    private let widget = WidgetCard()
+    var onRun: ((ActionSpec) -> Void)?
+    private var flips = 0
+    private var cardsOver: pid_t?   // the app that was in front when the cards came up
+    private var menuTouched = false          // a finger is down on the open timer list
+    private var capturing = false            // a screenshot is about to be taken: no card comes back
+    private var gesture = MusicGesture()     // fingers on the middle pad while the cards are open
+    private var holdTimer: Timer?
     private lazy var overlay = Overlay(state: state)
     private lazy var screenDraw = ScreenDraw()
     private(set) var drawing = false
@@ -22,29 +36,41 @@ final class Controller {
     private var fingersDown = false
     private var tap: CFMachPort?
     private var active: [Int32: Int] = [:]   // finger id -> zone it landed in
+    private var at: [Int32: CGPoint] = [:]  // finger id -> where it is now
+    private var pressed = false              // a tile was just clicked: its finger does nothing more until lifted
     private var stroke: [CGPoint] = []       // finger path in the middle pad
     private var showTimer: Timer?
     private var zones: [Zone] = []
-    private var lastApp: String?             // last app in front, MacPad itself aside
     private var zonesStale = false           // layout changed while a finger was down
 
     private var swipeFrom: Double?           // two fingers on the button row: where they started
     private var swiped = false               // one page per swipe
-    private var mirrorTouched = false        // a finger is down on the mirror, lifting it closes it
+    private var scrolling = false            // two fingers are scrolling the shelf
+    private var scrollFrom: [Int32: Double] = [:]   // where each finger was when the second one joined
+    private var scrollX = 0.0
+    private var scrollIDs: Set<Int32> = []
+    private var scrollWay = 1.0              // the way the fingers last moved the row, for the coasting after them
+    private var lastScroll = Date.distantPast
     private var gameTimer: Timer?
     private var gameTouched = false          // a finger is already down, so it has had its jump
-    private var gameLocked = false           // the game locked the pad, so closing it unlocks
+    private var screenLocked = false         // the game or another screen locked the pad, so closing it unlocks
     private var pointerFingers: Set<Int32> = []   // fingers clicking the pad itself, not using it as a trackpad pad
 
     private var padActive: Bool { keyHeld || locked }
+    var permitted: Bool { tap != nil }
 
     func start() {
         state.levels = [.brightness: Actions.level(.brightness), .volume: Actions.level(.volume)]
         Multitouch.onFrame = { [weak self] in self?.frame($0) }
         Multitouch.start()
         // A locked pad stays up, so it has to follow app switches and Settings edits itself.
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.closeGame()   // it takes the space bar: never leave it running behind another app
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            // It takes the space and esc keys: never leave it running behind another app. The card form stays, so a number
+            // can be looked up elsewhere, and so does a card waiting on Touch ID.
+            // Nor is that app coming back a switch: it does when the Touch ID prompt closes.
+            let back = self?.state.screen == .cards && (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier == self?.cardsOver
+            // Presenter notes are read over other apps, so they stay too.
+            if !back && self?.state.unscaled != true && !CardStore.shared.authenticating { self?.closeScreen() }
             self?.refreshZones()
         }
         Store.shared.onChange = { [weak self] in
@@ -53,9 +79,49 @@ final class Controller {
             if tap != nil { onStatus?("Hold \(Store.shared.config.holdKey.title) and touch the trackpad") }
         }
         state.press = { [weak self] a in self?.run(a) }
-        state.closeMirror = { [weak self] in self?.closeMirror() }
+        mirror.onClick = { [weak self] in self?.mirror.close(); self?.cover() }
+        limits.onClose = { [weak self] in self?.cover() }
+        widget.onClose = { [weak self] in self?.cover() }
+        timer.onRing = { [weak self] in self?.music.close(); self?.mirror.close(); self?.speed.close(); self?.limits.close(); self?.widget.close(); self?.cover() }
+        state.pick = { [weak self] choice in self?.pick(choice) }
+        state.minutes = UserDefaults.standard.object(forKey: "timer.minutes") as? Int ?? 30
         state.jump = { [weak self] in self?.state.game?.jump() }
-        state.closeGame = { [weak self] in self?.closeGame() }
+        state.closeScreen = { [weak self] in self?.turnBack() }
+        state.addFavorite = { [weak self] in
+            guard let self, state.screen == .contacts else { return }
+            flip(to: .contactForm)
+        }
+        // The call or chat is what matters now: unlock and get out of its way.
+        state.reached = { [weak self] in
+            self?.closeScreen()
+            self?.screenLocked = false
+            self?.setLocked(false)
+            self?.hidePad()
+        }
+        state.editNotes = { [weak self] on in
+            guard let self, state.screen == .notes else { return }
+            state.notesEditing = on
+            overlay.setTyping(on)
+        }
+        state.editCard = { [weak self] card in
+            guard let self, state.screen == .cards else { return }
+            CardStore.shared.hide()
+            flip(to: .cardForm(card))
+        }
+        // The same card with a text field, so it is swapped in without the flip.
+        state.addTask = { [weak self] in
+            guard let self, state.screen == .tasks else { return }
+            state.screen = .taskForm
+            overlay.show()
+            overlay.setTyping(true)
+        }
+        state.closeForm = { [weak self] in
+            guard let self, state.formUp else { return }
+            overlay.setTyping(false)
+            if state.screen == .taskForm { state.screen = .tasks; overlay.show(); return }
+            cardsOver = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            flip(to: state.screen == .contactForm ? .contacts : .cards)
+        }
         state.slide = { [weak self] s, v in self?.setLevel(s, v) }
         state.turn = { [weak self] page in self?.state.page = page; self?.refreshZones() }
         AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
@@ -94,15 +160,34 @@ final class Controller {
             setHeld(Store.shared.config.holdKey.isHeld(event.flags))
             return Unmanaged.passUnretained(event)
         }
+        if type == .leftMouseDown, keyHeld, pressTile() { return nil }   // before drawing, so a click on Draw turns it off again
         if drawing, let r = handleDrawing(type, event) { return r }
-        if type == .keyDown, state.game != nil {
+        if type == .scrollWheel, scroll(event) { return nil }
+        // What coasts on after a swipe on the pad is not for the app underneath.
+        if type == .scrollWheel, keyHeld, event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 { return nil }
+        if type == .keyDown, state.typing { return Unmanaged.passUnretained(event) }   // typing: every key is the form's
+        // With ⌘, ⌃ or ⌥ the key is a shortcut (Spotlight, switching Spaces), not the card screen's.
+        let plain = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
+        if type == .keyDown, state.busy, !CardStore.shared.authenticating {
             switch event.getIntegerValueField(.keyboardEventKeycode) {
-            case 49:   // space: taken here, so it neither types nor opens Spotlight
+            case 49 where state.game != nil:   // space: taken here, so it neither types nor opens Spotlight
                 if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { state.game?.jump() }
                 return nil
-            case 53: closeGame(); return nil   // esc
+            case 49 where state.screen == .cards && plain:   // space shows or hides the front card
+                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { CardStore.shared.toggleDetails() }
+                return nil
+            case 123 where state.screen == .cards && plain: CardStore.shared.step(-1); return nil
+            case 124 where state.screen == .cards && plain: CardStore.shared.step(1); return nil
+            case 53 where state.screen != .notes: turnBack(); return nil   // esc; under notes it is the slide show's
             default: break
             }
+        }
+        // Esc also shuts the mirror and the other cards under the notch. ⌘ is down when it is the held key.
+        if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 53, plain || keyHeld,
+           mirror.open || speed.open || limits.open || music.open || widget.open {
+            mirror.close(); speed.close(); limits.close(); music.close(); widget.close()
+            cover()
+            return nil
         }
         if type == .keyDown {
             // Global shortcuts: ⌃⌥D draw on screen, ⌃⌥L lock the pad.
@@ -117,8 +202,72 @@ final class Controller {
             return Unmanaged.passUnretained(event)
         }
         // Only while the key is physically held: a locked pad lets clicks and scrolls through.
-        // A page swipe must not scroll the app underneath either.
-        return (keyHeld && fingersDown) || (swipeFrom != nil && type == .scrollWheel) ? nil : Unmanaged.passUnretained(event)
+        // A page swipe, or one through the cards or favorites, must not scroll the app underneath either.
+        return (keyHeld && fingersDown) || ((swipeFrom != nil || (keyHeld && music.open) || state.screen == .cards || state.screen == .contacts) && type == .scrollWheel) ? nil : Unmanaged.passUnretained(event)
+    }
+
+    /// The trackpad was clicked with one finger on a button: that opens it. Touching and lifting does not.
+    private func pressTile() -> Bool {
+        guard fingersDown, !state.busy, !state.timerMenu,
+              let zone = Layout.clicked(in: zones, fingers: active.compactMap { id, landed in at[id].map { (landed, $0) } }),
+              case .button(let a) = zones[zone].kind else { return false }
+        dropTouches()
+        pressed = true
+        DispatchQueue.main.async { [weak self] in self?.run(a) }   // the event tap must not wait for it
+        return true
+    }
+
+    /// True when the scroll was the shelf's: the pointer is on it, or it is the coasting after a finger scroll.
+    private func scroll(_ event: CGEvent) -> Bool {
+        if keyHeld, event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0, Date().timeIntervalSince(lastScroll) < 0.5 {
+            scrollShelf(by: scrollWay * abs(event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2)) / state.scale)
+            lastScroll = Date()
+            return true
+        }
+        guard !(keyHeld && fingersDown), overlay.shelfContains(NSEvent.mouseLocation) else { return false }
+        // A mouse wheel only turns one way: either direction moves the row.
+        let x = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2), y = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
+        scrollShelf(by: -(abs(x) > abs(y) ? x : y) / state.scale)
+        return true
+    }
+
+    private func scrollShelf(by points: Double) {
+        let to = min(max(state.shelfScroll + points, 0), Layout.maxShelfScroll)
+        if to != state.shelfScroll { state.shelfScroll = to; refreshZones() }
+    }
+
+    /// Two fingers moving sideways together scroll the shelf, wherever they are but the button row, which has its own pages.
+    /// Only with the hold key down, so scrolling in an app under a locked pad leaves it alone. True while it has the touches.
+    private func scrollGesture(_ down: [Touch]) -> Bool {
+        if down.isEmpty {
+            let was = scrolling
+            scrolling = false
+            scrollFrom = [:]
+            if was && zonesStale { refreshZones() }
+            return was
+        }
+        guard keyHeld, down.count >= 2 else { if down.count < 2 { scrollFrom = [:] }; return scrolling }
+        let x = down.reduce(0) { $0 + Double($1.x) } / Double(down.count)
+        if !scrolling {
+            for t in down where scrollFrom[t.id] == nil { scrollFrom[t.id] = Double(t.x) }
+            // Both have to move: a resting thumb beside a pointing finger is not a scroll.
+            let moved = down.map { Double($0.x) - (scrollFrom[$0.id] ?? Double($0.x)) }
+            guard moved.allSatisfy({ $0 > 0.02 }) || moved.allSatisfy({ $0 < -0.02 }) else { return false }
+            scrolling = true
+            scrollX = x
+            scrollIDs = Set(down.map(\.id))
+            dropTouches()
+            return true
+        }
+        // A finger joining or leaving moves the average, not the hand.
+        let ids = Set(down.map(\.id))
+        if ids != scrollIDs { scrollIDs = ids; scrollX = x; return true }
+        let points = (scrollX - x) * 900   // the row follows the fingers
+        if points != 0 { scrollWay = points < 0 ? -1 : 1 }
+        scrollShelf(by: points)
+        scrollX = x
+        lastScroll = Date()
+        return true
     }
 
     private func setHeld(_ held: Bool) {
@@ -126,64 +275,134 @@ final class Controller {
         keyHeld = held
         showTimer?.invalidate()
         if held {
-            if Date().timeIntervalSince(lastKeyDown) < 0.4 { setLocked(!locked) }
+            if Date().timeIntervalSince(lastKeyDown) < 0.4 && !state.unscaled { setLocked(!locked) }   // not on ⌘V pressed twice
             lastKeyDown = Date()
             if locked { return }
+            loadWidgets()
             refreshZones()
             // Delay so shortcuts using the key do not flash the pad.
-            showTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in self?.overlay.show() }
+            showTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in self?.showPad() }
         } else if !locked {
             hidePad()
         }
     }
 
+    /// The pad coming up brings the music cards with it while a song plays, unless another card has their place.
+    private func showPad() {
+        let was = state.shown
+        overlay.show()
+        guard !was, music.sounding, music.running, !music.open, !state.busy, !screenLocked,   // not when a screen is opening
+              !mirror.open, !speed.open, !limits.open, !widget.open else { return }
+        music.toggle()
+        cover()
+    }
+
     func setLocked(_ on: Bool) {
         locked = on
         state.locked = on
-        if on { refreshZones(); overlay.show() }
+        if on { loadWidgets(); refreshZones(); showPad() }
         else if !keyHeld { hidePad() }
     }
 
-    /// Builds the pad for the app in front. While Settings is in front: the layout being edited, unsaved changes included.
+    /// The folder is read each time the pad comes up, so a new widget needs no restart.
+    private func loadWidgets() { Layout.widgets = Widgets.list().map { .widget($0) } }
+
     private func refreshZones() {
-        if let app = NSWorkspace.shared.frontmostApplication, app != .current { lastApp = app.bundleIdentifier }
         // Fingers point at zones by index: swap the zones only once they are all lifted.
         zonesStale = !active.isEmpty
         if zonesStale { return }
-        let store = Store.shared
-        let preview = NSApp.isActive ? (store.draft ?? store.config.layouts).first { $0.id == store.editing } : nil
-        let buttons = (preview ?? store.config.layout(for: lastApp)).buttons.map(\.action)
+        let buttons = Layout.row
         state.pages = Layout.pages(buttons.count)
         state.page = min(max(state.page, 0), state.pages - 1)
-        zones = Layout.zones(buttons: buttons, page: state.page)
+        zones = Layout.zones(buttons: buttons, page: state.page, shelfScroll: state.shelfScroll)
         state.zones = zones
     }
 
     /// Runs what a button or shape stands for, wherever it came from.
     private func run(_ action: ActionSpec) {
+        onRun?(action)
+        closeOthers(than: action)
+        state.clicked = action
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in if self?.state.clicked == action { self?.state.clicked = nil } }
         switch action {
+        case .playPause, .next, .previous: if !music.control(action) { Actions.perform(action) }
         case .screenDraw: setDrawing(!drawing)
-        case .mirror:
+        case .mirror: mirror.toggle(); cover()
+        case .speed: speed.toggle(); cover()
+        case .aiLimits: limits.toggle(); cover()
+        case .widget(let file): widget.toggle(file); cover()
+        case .breathe: openScreen(); flip(to: .breathing(since: Date()))
+        case .contacts: openScreen(); Favorites.shared.selected = Favorites.shared.people.count / 2; flip(to: .contacts)
+        case .tasks: openScreen(); flip(to: .tasks)
+        case .presenterNotes:
+            if state.screen == .notes { turnBack(); break }
+            openScreen()
+            overlay.setPrivate(true)
+            flip(to: .notes)
+        case .cards:
+            openScreen()
+            CardStore.shared.selected = 0
+            CardStore.shared.load()
+            overlay.setPrivate(true)
+            flip(to: .cards)
+            cardsOver = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        case .timer:
             dropTouches()
-            mirrorTouched = false
-            state.mirror = true
-            state.camera.start()
+            menuTouched = false
+            state.timerMenu.toggle()
+            state.timerChoice = nil
         case .miniGames: openGame()
+        case .musicCards: music.toggle(); cover()
         case .screenshot:
             // Out of the way first, or the pad is in the picture.
             overlay.hide()
+            capturing = true
+            music.setHidden(true)
+            mirror.setHidden(true)
+            speed.setHidden(true)
+            limits.setHidden(true)
+            widget.setHidden(true)
+            timer.setCovered(tucked: true, hidden: true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { Actions.perform(action) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in if self?.padActive == true { self?.overlay.show() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                if self?.padActive == true { self?.overlay.show() }
+                self?.capturing = false
+                self?.music.setHidden(false); self?.mirror.setHidden(false); self?.speed.setHidden(false); self?.limits.setHidden(false); self?.widget.setHidden(false); self?.cover()
+            }
         default: Actions.perform(action)
         }
     }
 
-    private func openGame() {
+    /// Clears the way for something that takes the pad's place. It stays up after the hold key is let go.
+    private func openScreen() {
+        closeScreen(unlocking: false)
         dropTouches()
+        dropMusicGesture()
+        if !locked { screenLocked = true; setLocked(true) }
+    }
+
+    /// One built-in feature at a time: opening one closes the rest. A running timer keeps counting.
+    private func closeOthers(than action: ActionSpec) {
+        switch action {
+        case .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .widget: break
+        default: return
+        }
+        dropMusicGesture()
+        if action != .timer { closeTimerMenu() }
+        if action != .screenDraw { setDrawing(false) }
+        if ![.miniGames, .breathe, .contacts, .cards, .presenterNotes, .tasks].contains(action) { closeScreen() }   // those replace it in `openScreen`
+        if action != .mirror { mirror.close() }
+        if action != .musicCards { music.close() }
+        if action != .speed { speed.close() }
+        if action != .aiLimits { limits.close() }
+        if !action.isWidget { widget.close() }
+        cover()
+    }
+
+    private func openGame() {
+        openScreen()
         gameTouched = true   // the finger that pressed the button does not also jump
-        state.game = Runner(best: UserDefaults.standard.integer(forKey: "runner.best"))
-        // Stays up after the hold key is let go, so both hands are free to play.
-        if !locked { gameLocked = true; setLocked(true) }
+        turn { [weak self] in self?.state.game = Runner(best: UserDefaults.standard.integer(forKey: "runner.best")) }
         var last = Date()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             let now = Date()
@@ -195,26 +414,116 @@ final class Controller {
         gameTimer = timer
     }
 
-    private func closeGame() {
-        guard state.game != nil else { return }
-        gameTimer?.invalidate()
-        state.game = nil
-        if gameLocked { gameLocked = false; setLocked(false) }
+    private func flip(to screen: PadScreen) {
+        turn { [weak self] in self?.state.screen = screen }
     }
 
-    private func closeMirror() {
-        mirrorTouched = false
-        state.mirror = false
-        state.camera.stop()
+    /// Turns the pad over: half a turn out, the other face half a turn in. The pad counts as busy from the start,
+    /// so letting go of the key or Esc half way through is handled like the screen it is turning to.
+    private func turn(_ swap: @escaping () -> Void, landed: @escaping () -> Void = {}) {
+        flips += 1
+        let turn = flips
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        state.turning = true
+        if !still { withAnimation(.easeIn(duration: 0.18)) { state.flip = 90 } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0 : 0.18)) { [weak self] in
+            guard let self, turn == flips else { return }   // closed meanwhile
+            swap()
+            state.flip = still ? 0 : -90
+            overlay.show()
+            DispatchQueue.main.async {
+                guard turn == self.flips else { return }
+                withAnimation(.easeOut(duration: 0.18)) { self.state.flip = 0 }
+                self.state.turning = false
+                self.overlay.setTyping(self.state.typing)
+                DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0 : 0.18)) { if turn == self.flips { landed() } }
+            }
+        }
+    }
+
+    /// Closed by hand: the pad turns back to its front, then goes the way it would.
+    private func turnBack() {
+        guard state.game != nil || state.screen != nil else { return closeScreen() }   // still on its way over
+        overlay.setTyping(false)
+        turn { [weak self] in self?.clearScreen() } landed: { [weak self] in
+            guard let self, screenLocked else { return }
+            screenLocked = false
+            setLocked(false)
+        }
+    }
+
+    private func clearScreen() {
+        gameTimer?.invalidate()
+        state.game = nil
+        state.screen = nil
+        state.notesEditing = false
+        CardStore.shared.hide()
+        overlay.setPrivate(false)
+    }
+
+    private func closeScreen(unlocking: Bool = true) {
+        if state.busy {
+            flips += 1
+            state.flip = 0
+            state.turning = false
+            overlay.setTyping(false)
+            clearScreen()
+        }
+        // Also after a flip back that something else cut short.
+        if unlocking, screenLocked { screenLocked = false; setLocked(false) }
+    }
+
+    /// The music cards, the mirror, the speed test, the AI limits and widgets sit where the timer opens out, so it stays small.
+    private func cover() { timer.setCovered(tucked: music.open || mirror.open || speed.open || limits.open || widget.open, hidden: capturing) }
+
+    private func pick(_ choice: TimerChoice) {
+        switch choice {
+        case .less, .more:
+            // shortcut: steps of five minutes; add a text field when someone needs 7:30.
+            state.minutes = min(max(state.minutes + (choice == .more ? 5 : -5), 5), 180)
+            UserDefaults.standard.set(state.minutes, forKey: "timer.minutes")
+        case .start(let m):
+            closeTimerMenu()
+            timer.start(minutes: m)
+            cover()
+        }
+    }
+
+    private func closeTimerMenu() {
+        state.timerMenu = false
+        state.timerChoice = nil
+        menuTouched = false
+    }
+
+    /// The timer's list is open: the finger moves along it and lifting picks. Nothing under the finger: lifting closes the list.
+    private func menu(_ down: [Touch]) {
+        if let t = down.first {
+            menuTouched = true
+            state.finger = CGPoint(x: Double(t.x), y: Double(t.y))
+            state.timerChoice = Layout.timerChoice(at: state.finger!, custom: state.minutes)
+        } else if menuTouched {
+            menuTouched = false
+            state.finger = nil
+            if let choice = state.timerChoice { pick(choice); state.timerChoice = nil } else { closeTimerMenu() }
+        }
     }
 
     private func hidePad() {
-        closeMirror()
-        closeGame()
+        closeScreen()
+        screenLocked = false
+        closeTimerMenu()
+        mirror.close()
+        music.close()
+        cover()
+        dropMusicGesture()
         overlay.hide()
         dropTouches()
+        pressed = false
         swipeFrom = nil
         state.page = 0
+        state.shelfScroll = 0
+        scrolling = false
+        scrollFrom = [:]
     }
 
     /// Forgets the fingers on the pad without running anything.
@@ -228,7 +537,7 @@ final class Controller {
 
     /// Two fingers moving sideways over the button row turn the page. True while it has the touches.
     private func swipe(_ down: [Touch]) -> Bool {
-        let row = down.filter { Double($0.y) >= 1 - Layout.top && (Layout.edge...(1 - Layout.edge)).contains(Double($0.x)) }
+        let row = down.filter { (Layout.rowY..<Layout.shelfY).contains(Double($0.y)) && (Layout.edge...(1 - Layout.edge)).contains(Double($0.x)) }
         let x = row.reduce(0) { $0 + Double($1.x) } / Double(max(row.count, 1))
         if swipeFrom == nil {
             guard row.count >= 2, state.pages > 1 else { return false }
@@ -246,6 +555,41 @@ final class Controller {
         return true
     }
 
+    /// Two fingers on the middle pad step a song while Spotify runs. With the music cards open, one held still keeps skipping. True while it has the touches.
+    /// Only with the hold key down, so a resting finger on a locked pad never changes the song.
+    private func scrub(_ down: [Touch]) -> Bool {
+        guard keyHeld, music.open || gesture.claimed || (down.count > 1 && music.running) else { dropMusicGesture(); return false }
+        let pad = down.map { CGPoint(x: Double($0.x), y: Double($0.y)) }
+            .filter { $0.y < Layout.rowY && (Layout.edge...(1 - Layout.edge)).contains($0.x) }
+        let was = gesture.claimed
+        // With the cards closed one finger is drawing a shape, not asking for anything here.
+        if !music.open && !was && pad.count < 2 { return false }
+        if let d = gesture.feed(pad) {
+            run(d > 0 ? .next : .previous)
+            if !music.open { flash(d > 0 ? "Next ⏭" : "Previous ⏮") }
+        }
+        if gesture.still == nil { holdTimer?.invalidate(); holdTimer = nil }   // moved, lifted or a second finger
+        else if holdTimer == nil {
+            holdTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in self?.holdFired() }
+        }
+        if gesture.claimed && !was { dropTouches() }
+        // The frame that lifts the last finger is ours too, or it would count as a tap.
+        return gesture.claimed || was
+    }
+
+    private func holdFired() {
+        guard gesture.hold() else { return }
+        dropTouches()
+        music.step(1)
+        holdTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in self?.music.step(1) }
+    }
+
+    private func dropMusicGesture() {
+        holdTimer?.invalidate()
+        holdTimer = nil
+        gesture = MusicGesture()
+    }
+
     private func frame(_ touches: [Touch]) {
         var down = touches.filter { $0.state == 3 || $0.state == 4 }   // makeTouch, touching
         fingersDown = !down.isEmpty
@@ -253,9 +597,20 @@ final class Controller {
         // Locked pad: a finger that lands while the pointer is on the pad is there to click it.
         pointerFingers.formIntersection(down.map(\.id))
         if down.count > 1 { pointerFingers.removeAll() }   // two fingers: a page swipe
-        else if let t = down.first, locked, !keyHeld, active[t.id] == nil, overlay.contains(NSEvent.mouseLocation) { pointerFingers.insert(t.id) }
+        else if let t = down.first, locked, !keyHeld, active[t.id] == nil {
+            let m = NSEvent.mouseLocation   // on the pad or on one of the cards, which are windows of their own
+            if overlay.contains(m) || music.contains(m) || mirror.contains(m) || timer.contains(m) || speed.contains(m) || limits.contains(m) || widget.contains(m) { pointerFingers.insert(t.id) }
+        }
         down.removeAll { pointerFingers.contains($0.id) }
-        if !down.isEmpty { showTimer?.invalidate(); overlay.show() }
+        // Locked pad, pointer on the shelf: these fingers are scrolling it, not working the pad underneath.
+        if !keyHeld, !down.isEmpty, overlay.shelfContains(NSEvent.mouseLocation) { dropTouches(); return }
+        // A clicked Screenshot has its finger still down: the pad stays out of the picture.
+        if !down.isEmpty && !capturing { showTimer?.invalidate(); showPad() }
+        if pressed {
+            // Otherwise lifting it would pick from the timer's list it just opened.
+            if down.isEmpty { pressed = false; gameTouched = false; if zonesStale { refreshZones() } }
+            return
+        }
 
         if state.game != nil {
             // Holding the key, touching the trackpad jumps too.
@@ -263,37 +618,54 @@ final class Controller {
             gameTouched = !down.isEmpty
             return
         }
-        if state.mirror {
-            // The zones are hidden. Holding the key, a tap closes the mirror; a locked pad is closed by clicking it.
-            if !down.isEmpty { mirrorTouched = keyHeld } else if mirrorTouched { closeMirror() }
-            return
+        // These screens stay up after the hold key is let go, so their swipes work without it.
+        // Favorites: a two-finger swipe moves along the people. Reaching one takes a click, so no stray touch places a call.
+        if state.screen == .contacts {
+            if let d = gesture.feed(down.map { CGPoint(x: Double($0.x), y: Double($0.y)) }) { Favorites.shared.step(d) }
         }
-        if swipe(down) { return }
+        if state.screen == .cards {
+            if let d = gesture.feed(down.map { CGPoint(x: Double($0.x), y: Double($0.y)) }, vertical: true) { CardStore.shared.step(d) }
+        }
+        if state.screen != nil || state.turning { return }
+        // Without the key, a locked pad's list is for the pointer.
+        if state.timerMenu { if keyHeld { menu(down) }; return }
+        if !scrolling, swipe(down) { return }
+        if !scrolling, scrub(down) { return }
+        if scrollGesture(down) { return }
 
         let ids = Set(down.map(\.id))
         for (id, zone) in active where !ids.contains(id) {
             active[id] = nil
-            if case .button(let a) = zones[zone].kind { run(a) }
             if zones[zone].kind == .pad { finishStroke() }
         }
+        if state.timerMenu || state.busy { return }   // that button just opened the list or another screen
         if zonesStale && down.isEmpty { refreshZones() }
-        for t in down {
+        var driven: Set<Dial> = []
+        for t in down.sorted(by: { $0.id < $1.id }) {
             let p = CGPoint(x: Double(t.x), y: Double(t.y))
             let zone = active[t.id] ?? Layout.zone(in: zones, at: p)
             active[t.id] = zone
+            at[t.id] = p
             state.finger = p
-            state.activeZone = zone
+            // Off a slider, the lit tile is the one under the finger: the one a click opens.
+            if case .slider = zones[zone].kind { state.activeZone = zone } else { state.activeZone = Layout.zone(in: zones, at: p) }
             if zones[zone].kind == .pad { stroke.append(p); state.stroke = stroke }
             if case .slider(let s) = zones[zone].kind {
-                let v = Layout.sliderValue(in: zones, at: p, zone: zone)
-                setLevel(s, v)
+                // One finger per slider: a resting thumb or palm would pull the level back and forth.
+                if driven.insert(s).inserted {
+                    let v = Layout.sliderValue(in: zones, at: p, zone: zone), before = state.levels[s]
+                    setLevel(s, v)
+                    // Temporary: to see what touch sends while brightness flickers.
+                    if s == .brightness, state.levels[s] != before { diag("brightness \(v) finger \(t.id) of \(down.count)") }
+                }
             }
         }
         if down.isEmpty { state.finger = nil; state.activeZone = nil }
     }
 
     private func setLevel(_ s: Dial, _ v: Double) {
-        if abs(v - (state.levels[s] ?? -1)) >= 0.02 { state.levels[s] = v; Actions.setLevel(s, v) }
+        // A resting finger wavers: the screen shows that, the ear does not, so brightness takes a wider step.
+        if abs(v - (state.levels[s] ?? -1)) >= (s == .brightness ? 0.012 : 0.005) || ((v == 0 || v == 1) && v != state.levels[s]) { state.levels[s] = v; Actions.setLevel(s, v) }
     }
 
     func setDrawing(_ on: Bool) {

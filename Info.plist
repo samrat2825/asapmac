@@ -10,12 +10,21 @@
     <key>CFBundleShortVersionString</key><string>__VERSION__</string>
     <key>CFBundleVersion</key><string>__VERSION__</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <!-- Paste these two in; each feature stays hidden while its value is empty. -->
+    <key>MPFeedbackURL</key><string>https://tally.so/r/Eq02EN</string>
+    <key>MPTelemetryDeckAppID</key><string>403501BA-9A4D-4DEB-8CF7-F8CDB0847DA4</string>
+    <!-- Sparkle. The public key comes from generate_keys; updates stay off while it is empty. -->
+    <key>SUFeedURL</key><string>https://github.com/samrat2825/macpad/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>QcR4CcMjBjCYvUuoZsrHojPN7UekwRuVDHQeIAHYVSU=</string>
+    <key>MPRelease</key><string>__RELEASE__</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
 	<key>NSCameraUsageDescription</key>
-	<string>MacPad shows your camera on the pad when you open Mirror. Nothing is recorded or sent.</string>
+	<string>MacPad shows your camera when you open Mirror. Nothing is recorded or sent.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>MacPad reads Contacts only to let you pick your favorites.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>MacPad asks macOS to show the Shut Down dialog.</string>
+	<string>MacPad controls Spotify for Music Cards and asks macOS to show the Shut Down dialog.</string>
 </dict>
 </plist>

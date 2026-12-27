@@ -52,7 +52,43 @@ import VideoToolbox
     }
 }
 
+/// The card under the notch with the camera in it. The camera runs only while the card is up.
+@Observable final class Mirror {
+    private(set) var open = false
+    let camera = Camera()
+    @ObservationIgnored var onClick: () -> Void = {}
+    @ObservationIgnored private let card = NotchPanel(size: MirrorView.size, drop: 16, fitted: true)
+
+    func toggle() {
+        if open { close(); return }
+        open = true
+        camera.start()
+        show()
+    }
+
+    func close() {
+        guard open else { return }
+        open = false
+        camera.stop()
+        card.hide()
+    }
+
+    func contains(_ p: NSPoint) -> Bool { card.contains(p) }
+
+    /// Out of the way for a screenshot, and back.
+    func setHidden(_ hidden: Bool) {
+        guard open else { return }
+        hidden ? card.hide() : show()
+    }
+
+    private func show() {
+        card.show { MirrorView(camera: self.camera).onTapGesture { [weak self] in self?.onClick() } }
+    }
+}
+
 struct MirrorView: View {
+    static let size = CGSize(width: 471, height: 280)
+
     var camera: Camera
 
     var body: some View {
@@ -66,7 +102,7 @@ struct MirrorView: View {
             }
         }
         .foregroundStyle(.white)
-        .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
         .contentShape(Rectangle())
     }
 }

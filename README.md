@@ -2,14 +2,17 @@
 
 Hold a key, and your Mac's trackpad becomes a control pad. Let go, and it's a trackpad again.
 
-While the key is held (Right ⌘ by default; change it in **Settings → Pad** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn), a translucent pad appears on screen mirroring your trackpad, in four parts, like ZincWolf's:
+While the key is held (Right ⌘ by default; change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn), a translucent pad appears on screen mirroring your trackpad:
 
+- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, Bolt Run, Presenter Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits and My Tasks, followed by your own [widgets](#widgets). The top fifth of the trackpad. A pixel-art cat lives on it; pick a dog, or none, under Settings → General → Mascot. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw, three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
+
+A feature that takes the pad's place (Bolt Run, Breathing, Presenter Notes, Cards, Favorites, My Tasks) is on the back of it: the pad flips over, and flips back when you close it.
 - **Left edge**: brightness slider. Slide a finger up or down.
 - **Right edge**: volume slider.
-- **Top row**: up to 8 buttons you choose, 4 to a page (swipe the row with two fingers). Previous, Play / Pause, Next and Draw to start with.
+- **Button row** (inside the pad): Previous, Play / Pause, Next and Draw; the first three go to Spotify whenever it is running, otherwise to whatever is playing.
 - **Middle**: a draw pad. Draw a shape with one finger and it runs an action. An S opens the Shut Down dialog to start with; teach your own shapes in Settings.
 
-Free, open source (MIT), no account, no tracking. Inspired by [ZincWolf Trackpad](https://zincwolf.app/).
+Free, open source (MIT), no account needed, no tracking. Inspired by [ZincWolf Trackpad](https://zincwolf.app/).
 
 ![MacPad demo: slide the volume, draw a circle](docs/demo.gif)
 
@@ -17,47 +20,126 @@ Free, open source (MIT), no account, no tracking. Inspired by [ZincWolf Trackpad
 
 | | |
 |---|---|
-| ![The pad with a finger on the volume slider](docs/hero.png) | **Hold Right ⌘.** The pad appears. Slide a finger up or down the **left edge** for brightness and the **right edge** for volume. Tap **Previous**, **Play / Pause** or **Next** along the top. |
+| ![The pad with a finger on the volume slider](docs/hero.png) | **Hold Right ⌘.** The pad appears. Slide a finger up or down the **left edge** for brightness and the **right edge** for volume. Click **Previous**, **Play / Pause** or **Next** in the button row. Buttons open on a click (press the trackpad while the finger is on one), never on a mere touch. |
 | ![A Z drawn in the middle of the pad](docs/shapes.png) | **Draw a shape in the middle.** Teach your own in Settings → Gestures (a Z for Undo, say): draw it three times, name it, pick its action. The name flashes when it is recognized. Let go of the key and the trackpad is a trackpad again. |
-| ![Red lines drawn over a window with the drawing badge at the top](docs/screen-draw.png) | **Draw on Screen.** Tap **Draw** on the pad or pick it from the menu bar. Press and drag to draw anywhere, for pointing things out while sharing your screen. ⌫ clears, esc stops. |
+| ![Red lines drawn over a window with the drawing badge at the top](docs/screen-draw.png) | **Draw on Screen.** Click **Draw** on the pad or pick it from the menu bar. Press and drag to draw anywhere, for pointing things out while sharing your screen. ⌫ clears, esc stops. |
 
 The pictures are rendered from the app's own views by `scripts/mockups.sh`.
 
 ## Settings
 
-**Settings…** in the menu bar opens four tabs:
+**Settings…** in the menu bar opens five tabs:
 
-- **Pad**: the hold key, placement (left, centre, right), size and opacity. Double-tap the hold key or press **⌃⌥L** to lock the pad on; again to release. A locked pad can also be clicked and its sliders dragged with the pointer; clicks outside it pass through.
-- **Buttons**: the top row, up to 8 buttons from a palette: media keys, Draw, Undo, Redo, Copy, Paste, Select All, Screenshot, Spotlight, New Tab, Close Tab, Lock Screen, Mission Control, any snippet, any running app. **Add folder…** adds a button that opens a folder. An app or folder appears once per layout. **Save** or **Discard** your changes. The default layout is fixed: **New layout** makes your own, with a name, for all apps or one app.
+- **General**: the hold key, mascot, placement (left, centre, right), size, opacity, launch at login, the widgets folder and anonymous usage sharing. Double-tap the hold key or press **⌃⌥L** to lock the pad on; again to release. The pad's outline is dashed while unlocked and solid while locked. A locked pad can also be clicked and its sliders dragged with the pointer; clicks outside it pass through.
 - **Gestures**: the shapes the middle pad recognizes. Teach a new one by drawing it three times.
-- **Snippets**: text a button types for you. Each needs a name and the text.
+- **Snippets**: text a gesture types for you. Each needs a name and the text.
 
 Settings are saved in `~/Library/Application Support/MacPad/config.json`.
 
 ## Draw on your screen
 
-Tap **Draw** on the pad, press **⌃⌥D**, or pick **Draw on Screen** from the menu bar. A red pen takes over the trackpad: press and drag to draw anywhere on screen, for pointing things out while sharing your screen in a call. Moving without pressing still moves the pointer. **⌫** clears, **esc** stops. Share your whole screen, not a single window, so the drawing is captured.
+Click **Draw** on the pad, press **⌃⌥D**, or pick **Draw on Screen** from the menu bar. A red pen takes over the trackpad: press and drag to draw anywhere on screen, for pointing things out while sharing your screen in a call. Moving without pressing still moves the pointer. **⌫** clears, **esc** stops. Share your whole screen, not a single window, so the drawing is captured.
+
+Only one built-in feature is open at a time: opening another closes the one before. A running timer keeps counting.
+
+## Timer
+
+Click **Timer** on the shelf. A list opens beside it, and while it is open the whole trackpad is that list: slide up or down its **left half** and lift on **15**, **25** or **40** minutes. The last row is **− time +** for any other length, in steps of five. Lifting on the right half closes the list.
+
+The running timer grows out of the notch, then shrinks to a strip with the time beside it, and stays there after you let go of the hold key. Point at it to open it again, then pause or stop it. It opens by itself when time is up and rings until you stop it. Quitting MacPad forgets it.
 
 ## Mirror
 
-Give a button in your own layout, or a gesture, the **Mirror** action to check how you look before a call. The pad spins and shows your camera. Tap the trackpad while holding the key, or click the picture, to close it. The camera is off whenever the mirror is not showing.
+Click **Mirror** on the shelf to check how you look before a call: your camera shows under the notch and the pad stays usable. Click Mirror again press **Esc**, or let go of the hold key to close it; on a locked pad, clicking the picture closes it too. The camera is off whenever the mirror is not showing.
+
+## Breathing
+
+Click **Breathing** on the shelf. A green-to-purple ring takes the pad's place and paces three seconds in (it grows), three held, four out (it shrinks), for a minute, then says well done. **Esc** closes it.
+
+## Speed Test
+
+Click **Speed Test**. Download and upload are measured together under the notch by macOS's own `networkQuality` (ten seconds at most; a fast line can move well over 200 MB), with the speed updating live. The button stops a test under way and runs it again afterwards. The arrow opens ping and upload speed. **Esc** or clicking **Speed Test** again closes the card.
+
+## Cards
+
+Click **Cards** on the shelf, then **Add Cards**: the pad flips over, the details go on the left and the card is drawn on the right. **Esc** flips back. Visa, Mastercard, RuPay and American Express are told from the number; type, bank and network are menus; the colour follows the bank (an approximation, not the bank's card art) unless you pick your own. CVV is optional.
+
+On the pad, swipe two fingers up, down or sideways while holding the key (or press the arrow keys, or click a card behind) to go through the stack. **Space** asks for Touch ID or your password and then shows the number, with buttons to copy it. **Esc** closes. Cards are kept in your Mac's Keychain and are never sent anywhere. Don't count on the hiding from screen shares: newer capture APIs can ignore it.
+
+## Favorites
+
+Click **Favorites** and click **Add Favorites**: the pad flips over to a short form, where you type a name and number or pick someone from Contacts. To remove someone, pick their face and click **Remove** twice; to change them, remove and add them again. Click a face (or swipe two fingers while holding the key), then click FaceTime or Message; the pad unlocks and gets out of the way. With WhatsApp installed, a third button opens the person's chat there, where the call button is; WhatsApp has no link that starts a call. It needs the number with its country code. **Esc** closes.
+
+## My Tasks
+
+Click **My Tasks** on the shelf. Click a circle to mark a task done; done ones move below the line, and the count at the top shows how many are done. **Add Tasks** opens a text field: type, pick **High**, **Medium** or **Low** if you like, and press **Return** or click **Save**. While it is open, **×** deletes a task. Tasks are saved on this Mac. **Esc** closes.
+
+## AI Limits
+
+Click **AI Limits** to see how much of your subscriptions' limits is left, and when each resets. For Claude, MacPad asks the Claude Code installed on your Mac (`claude -p /usage`). With the ChatGPT app installed, a second row asks the `codex` tool inside it; those are the limits of its coding agent (Codex), as ChatGPT offers none for ordinary chats. Neither costs tokens. **Esc** closes the card.
+
+## Widgets
+
+Put your own numbers and graphs on the shelf. Open **Settings → Widgets** and click **+**:
+
+1. Give it a name.
+2. Paste a link or a `curl` command from the service's help pages, or pick **Try an example**. You can also fill in the link, headers and body one by one.
+3. Click **Get Data**, then choose the big number and the graph from what came back.
+4. Click **Save**. The button appears at the end of the shelf the next time the pad comes up; click it for fresh data.
+
+The request, including any API key, is kept in your Mac's Keychain. MacPad only sends it to the link you gave; a pasted command is never run in Terminal.
+
+### Scripts (for developers)
+
+For data that needs more than one request, open **Settings → Widgets → Open Scripts Folder…**, copy a script in and make it executable (`chmod +x`).
+
+A widget is any executable file (start a script with `#!`) that prints JSON and exits with code 0:
+
+```json
+{"title": "EC2 CPU %", "value": "41", "detail": "last 3 hours", "points": [32, 38, 35, 41]}
+```
+
+All four are optional, but it needs a `value` or `points`. Without a `value`, the last point is shown. It has 20 seconds and may print up to 64 KB. If the card shows an error, run the script in Terminal to see why. Start from [examples/widgets](examples/widgets): Bitcoin's price (no setup on macOS 15 or later) and an EC2 instance's CPU (needs the AWS CLI).
+
+**A widget can do anything you can, and MacPad holds a powerful permission. Only add scripts you have read or wrote yourself.**
 
 ## Presenter Notes
 
-Give a button in your own layout, or a gesture, the **Presenter Notes** action. Release the hold key and unlock the pad before interacting with the panel. Choose **Reveal → Edit**, write your cues and put `---` on its own line between cards. Choose **Done** to read. Scroll long cards, change the text size or use Previous and Next. The app saves plain text in local preferences. Avoid storing secrets.
+Click **Presenter Notes** on the shelf: the pad flips over and stays up, also while you switch to your slides. Choose **Reveal → Edit**, write your cues and put `---` on its own line between cards. Choose **Done** to read. Scroll long cards, change the text size or use Previous and Next. **Close** flips it back; **Esc** is left to the slide show. The pad asks to be left out of screen captures, but don't count on it. The app saves plain text in local preferences. Avoid storing secrets.
 
 **Sharing a display can show this window.** Share just your slide window or browser tab and check from a second device before revealing anything. Cover hides the contents manually. Reopening starts covered. MacPad cannot detect or prevent capture.
 
+## Music Cards
+
+Click **Music Cards** on the shelf; while a song is playing they also open by themselves when the pad does. Spotify is opened in the background if it is not running. The cover of the song Spotify is playing appears under the notch, with the songs before and after it. While holding the key:
+
+- **Two fingers, left or right** on the middle pad: next or previous song. This works with the cards closed too, while Spotify is running; the shelf then scrolls with two fingers on the top strip of the trackpad.
+- **Hold one finger still** on the middle pad: keeps skipping forward until you lift it.
+
+Letting go of the key closes the cards. MacPad controls the Spotify app on your Mac, so macOS asks once for permission. If the card says to allow it, turn Spotify on for MacPad under System Settings → Privacy & Security → Automation.
+
+The covers fill in as songs play: a song MacPad has not seen yet shows a soft gradient in place of its cover.
+
 ## Bolt Run
 
-Give a button in your own layout, or a gesture, the **Bolt Run** action. The pad spins into a black and white runner: press **Space** to jump the crates, cones, rolling gears and drones, which keep coming faster. The colours swap to white on black at 1000, and back every 1000 after. Your best score is kept. **Esc**, the ✕, or switching apps closes it. While it is open, Space goes to the game and not to other apps.
+Click **Bolt Run** on the shelf. The pad spins into a black and white runner in the pad's place: press **Space** to jump the crates, cones, rolling gears and drones, which keep coming faster. White on black to start with, the colours swap at 1000, and back every 1000 after. Your best score is kept. **Esc** or switching apps closes it. While it is open, Space goes to the game and not to other apps.
+
+## Updates, feedback and usage counts
+
+- **Updates:** released builds update themselves with [Sparkle](https://sparkle-project.org); **Check for Updates…** is in the menu.
+- **Feedback:** **Send Feedback…** opens a form in your browser with the MacPad and macOS versions filled in.
+- **Usage counts:** off unless you agree. **Share Anonymous Usage** in the menu turns it on or off. It sends, through [TelemetryDeck](https://telemetrydeck.com): which features you open (not which app, folder or snippet), whether the permission is granted, the MacPad and macOS versions, your Mac model, screen size, language, region, time zone and appearance settings, and how often and how long MacPad is used, under a random ID. It never sends keys, cards, contacts, notes, tasks, song names, widget names, files or screenshots.
+
+### Releasing
+
+Tagging `v*` builds, signs and publishes the DMG and the update feed. It needs three repository secrets: `SIGNING_CERT_P12` (base64 of the signing certificate and key), `SIGNING_CERT_PASSWORD`, and `SPARKLE_PRIVATE_KEY` (exported with `generate_keys -x`). Keep a copy of both keys: without them, installed copies cannot be updated.
 
 ## Install
 
 1. Download `MacPad-<version>.dmg` from [Releases](../../releases) and open it.
 2. Drag `MacPad.app` to `Applications` and open it. Builds are not notarized yet, so macOS will ask you to confirm in **System Settings → Privacy & Security → Open Anyway**.
 3. Grant the permission. MacPad needs it to see when ⌘ is held and to stop the cursor moving while you use the pad. In System Settings → Privacy & Security the pane is called **Accessibility** before macOS 27, **Device Control and Data Access** on macOS 27.0 to 27.2, and **System & App Protection Override** on 27.3 and later (click +, choose MacPad, then the grey "Override System Protections" button). The MacPad menu shows whether the permission is active.
-4. MacPad lives in the menu bar. Hold Right ⌘ for a moment, or hold it and touch the trackpad. Change it in **Settings → Pad** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn.
+4. MacPad lives in the menu bar. Hold Right ⌘ for a moment, or hold it and touch the trackpad. Change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn.
 
 Requires macOS 14 Sonoma or later. Apple silicon and Intel.
 
@@ -86,7 +168,7 @@ The app icon is generated by `scripts/icon.swift` into `Assets/AppIcon.icns`.
 ## Known limits
 
 - Clicks and scrolls on the trackpad are swallowed while the hold key is down.
-- Release builds are self-signed, not notarized, so macOS asks you to confirm opening them.
+- Release builds are signed with a self-made certificate and not notarized, so macOS asks you to confirm opening them.
 - Private API: a macOS update could break finger tracking.
 
 ## Contributing
