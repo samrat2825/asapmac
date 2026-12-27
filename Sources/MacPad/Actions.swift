@@ -2,11 +2,11 @@ import AppKit
 import AudioToolbox
 
 enum Actions {
-    /// Runs a button or gesture action. `.screenDraw`, `.mirror`, `.miniGames`, `.musicCards`, `.timer`, `.breathe`, `.speed`, `.contacts`, `.cards`, `.aiLimits`, `.tasks`, `.widget` and `.presenterNotes` are the Controller's and are ignored here.
+    /// Runs a button or gesture action. `.screenDraw`, `.mirror`, `.miniGames`, `.musicCards`, `.timer`, `.breathe`, `.speed`, `.contacts`, `.cards`, `.aiLimits`, `.tasks`, `.serverMonitor`, `.widget` and `.presenterNotes` are the Controller's and are ignored here.
     static func perform(_ a: ActionSpec) {
         switch a {
         case .playPause: mediaKey(16); case .next: mediaKey(17); case .previous: mediaKey(18)   // NX_KEYTYPE_PLAY, NEXT, PREVIOUS
-        case .screenDraw, .mirror, .miniGames, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .presenterNotes, .widget: break
+        case .screenDraw, .mirror, .miniGames, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .pickColor, .presenterNotes, .widget: break
         case .undo: key(6, .maskCommand); case .redo: key(6, [.maskCommand, .maskShift])
         case .copy: key(8, .maskCommand); case .paste: key(9, .maskCommand); case .selectAll: key(0, .maskCommand)
         case .screenshot: key(20, [.maskCommand, .maskShift])       // ⇧⌘3, the whole screen
