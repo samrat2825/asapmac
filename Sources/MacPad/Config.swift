@@ -34,7 +34,7 @@ struct Gesture: Codable, Identifiable {
 
 enum ActionSpec: Codable, Hashable {
     case playPause, next, previous, screenDraw, presenterNotes, miniGames, mirror, musicCards, timer
-    case breathe, speed, contacts, aiLimits, cards, tasks, serverMonitor
+    case breathe, speed, contacts, aiLimits, cards, tasks, serverMonitor, pickColor
     case undo, redo, copy, paste, selectAll, screenshot, spotlight, newTab, closeTab, lockScreen, missionControl
     case snippet(UUID)
     case shutDown
@@ -54,6 +54,7 @@ enum ActionSpec: Codable, Hashable {
         case .breathe: "Breathing"
         case .speed: "Speed Test"
         case .serverMonitor: "Server Monitor"
+        case .pickColor: "Color Picker"
         case .contacts: "Favorites"
         case .tasks: "My Tasks"
         case .cards: "Cards"
@@ -93,6 +94,7 @@ enum ActionSpec: Codable, Hashable {
         case .breathe: "wind"
         case .speed: "gauge.with.dots.needle.67percent"
         case .serverMonitor: "server.rack"
+        case .pickColor: "eyedropper"
         case .contacts: "person.2.fill"
         case .tasks: "checklist"
         case .cards: "creditcard.fill"
@@ -108,7 +110,7 @@ enum ActionSpec: Codable, Hashable {
 
     /// Every action a button or gesture can be given, snippets and running apps included.
     static func palette() -> [ActionSpec] {
-        let fixed: [ActionSpec] = [.playPause, .next, .previous, .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .undo, .redo, .copy, .paste, .selectAll, .screenshot, .spotlight, .newTab, .closeTab, .lockScreen, .missionControl, .shutDown]
+        let fixed: [ActionSpec] = [.playPause, .next, .previous, .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .pickColor, .undo, .redo, .copy, .paste, .selectAll, .screenshot, .spotlight, .newTab, .closeTab, .lockScreen, .missionControl, .shutDown]
         let snippets = Store.shared.config.snippets.map { ActionSpec.snippet($0.id) }
         let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier).sorted().map { ActionSpec.openApp($0) }
         let folders = Store.shared.config.gestures.map(\.action)

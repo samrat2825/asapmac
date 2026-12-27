@@ -14,6 +14,7 @@ final class Controller {
     private let music = Music()
     private let mirror = Mirror()
     private let timer = TimerModel()
+    let colors = ScreenColors()
     private let speed = SpeedTest()
     private let servers = ServerMonitor()
     private let limits = AILimits()
@@ -158,6 +159,7 @@ final class Controller {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
+        if colors.picking { return Unmanaged.passUnretained(event) }
         if type == .flagsChanged {
             setHeld(Store.shared.config.holdKey.isHeld(event.flags))
             return Unmanaged.passUnretained(event)
@@ -334,6 +336,7 @@ final class Controller {
         case .mirror: mirror.toggle(); cover()
         case .speed: speed.toggle(); cover()
         case .serverMonitor: servers.toggle(); cover()
+        case .pickColor: sampleColor()
         case .aiLimits: limits.toggle(); cover()
         case .widget(let file): widget.toggle(file); cover()
         case .breathe: openScreen(); flip(to: .breathing(since: Date()))
@@ -390,7 +393,7 @@ final class Controller {
     /// One built-in feature at a time: opening one closes the rest. A running timer keeps counting.
     private func closeOthers(than action: ActionSpec) {
         switch action {
-        case .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .widget: break
+        case .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .pickColor, .widget: break
         default: return
         }
         dropMusicGesture()
@@ -404,6 +407,22 @@ final class Controller {
         if action != .aiLimits { limits.close() }
         if !action.isWidget { widget.close() }
         cover()
+    }
+
+    func sampleColor() {
+        guard !colors.picking, !capturing else { return }
+        closeOthers(than: .pickColor)
+        showTimer?.invalidate()
+        hidePad()
+        capturing = true
+        cover()
+        colors.pick { [weak self] in
+            guard let self else { return }
+            self.capturing = false
+            self.keyHeld = Store.shared.config.holdKey.isHeld(CGEventSource.flagsState(.combinedSessionState))
+            self.cover()
+            if self.padActive { self.showPad() }
+        }
     }
 
     private func openGame() {
@@ -600,7 +619,7 @@ final class Controller {
     private func frame(_ touches: [Touch]) {
         var down = touches.filter { $0.state == 3 || $0.state == 4 }   // makeTouch, touching
         fingersDown = !down.isEmpty
-        guard padActive, !zones.isEmpty else { return }
+        guard !colors.picking, padActive, !zones.isEmpty else { return }
         // Locked pad: a finger that lands while the pointer is on the pad is there to click it.
         pointerFingers.formIntersection(down.map(\.id))
         if down.count > 1 { pointerFingers.removeAll() }   // two fingers: a page swipe
