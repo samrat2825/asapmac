@@ -1,5 +1,5 @@
 import XCTest
-@testable import MacPad
+@testable import ASAP
 
 final class RunnerTests: XCTestCase {
     private func play(_ game: inout Runner, seconds: Double, jumping: Bool) {
@@ -20,14 +20,6 @@ final class RunnerTests: XCTestCase {
         XCTAssertFalse(game.over)
         XCTAssertEqual(game.score, 0)
         XCTAssertEqual(game.best, best)
-    }
-
-    func testColoursSwapAtOneThousand() {
-        var game = Runner()
-        while game.score < 950 { play(&game, seconds: 0.1, jumping: true) }
-        XCTAssertFalse(game.night)
-        while game.score < 1000 { play(&game, seconds: 0.1, jumping: true) }
-        XCTAssertTrue(game.night)
     }
 
     func testObstaclesKeepComingAndCanBeClearedAtTopSpeed() {

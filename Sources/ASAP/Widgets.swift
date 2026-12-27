@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The user's own widgets, shown on a card under the notch: made in Settings (`WebWidget`), or executable files
 /// in one folder, each printing JSON.
-/// They run as the user, started by an app with the Accessibility permission, so MacPad only runs what was put there by hand.
+/// They run as the user, started by an app with the Accessibility permission, so ASAP only runs what was put there by hand.
 enum Widgets {
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "MacPad/Widgets")
 

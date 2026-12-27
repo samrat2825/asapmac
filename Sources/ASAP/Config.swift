@@ -120,8 +120,8 @@ enum ActionSpec: Codable, Hashable {
     var config: Config { didSet { save(); onChange?() } }
     @ObservationIgnored var onChange: (() -> Void)?
 
-    private static let url: URL = {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "MacPad")
+    static let url: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "MacPad")   // the pre-rename name, as in the Keychain services: changing it loses saved data
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appending(path: "config.json")
     }()

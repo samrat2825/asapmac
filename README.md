@@ -1,10 +1,10 @@
-# MacPad
+# <img src="docs/icon.svg" width="40" alt="ASAP mascot"> ASAP
 
 Hold a key, and your Mac's trackpad becomes a control pad. Let go, and it's a trackpad again.
 
 While the key is held (Right ⌘ by default; change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn), a translucent pad appears on screen mirroring your trackpad:
 
-- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, Bolt Run, Presenter Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits and My Tasks, followed by your own [widgets](#widgets). The top fifth of the trackpad. A pixel-art cat lives on it; pick a dog, fox, rabbit, panda, frog, duck, penguin or none, under Settings → General → Mascot. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw, three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
+- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, Bolt Run, Presenter Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits and My Tasks, followed by your own [widgets](#widgets). The shelf takes the top fifth of the trackpad. The ASAP mascot lives on it; pick a pixel-art cat, dog, fox, rabbit, panda, frog, duck, penguin or none instead, under Settings → General → Mascot. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw (ASAP leans in), three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
 
 A feature that takes the pad's place (Bolt Run, Breathing, Presenter Notes, Cards, Favorites, My Tasks) is on the back of it: the pad flips over, and flips back when you close it.
 - **Left edge**: brightness slider. Slide a finger up or down.
@@ -12,9 +12,9 @@ A feature that takes the pad's place (Bolt Run, Breathing, Presenter Notes, Card
 - **Button row** (inside the pad): Previous, Play / Pause, Next and Draw; the first three go to Spotify whenever it is running, otherwise to whatever is playing.
 - **Middle**: a draw pad. Draw a shape with one finger and it runs an action. An S opens the Shut Down dialog to start with; teach your own shapes in Settings.
 
-Free, open source (MIT), no account needed, no tracking. Inspired by [ZincWolf Trackpad](https://zincwolf.app/).
+Free, open source (MIT), no account needed, no tracking.
 
-![MacPad demo: slide the volume, draw a circle](docs/demo.gif)
+![ASAP demo: slide the volume, draw a circle](docs/demo.gif)
 
 ## How to use it
 
@@ -28,11 +28,12 @@ The pictures are rendered from the app's own views by `scripts/mockups.sh`.
 
 ## Settings
 
-**Settings…** in the menu bar opens five tabs:
+**Settings…** in the menu bar opens four tabs:
 
 - **General**: the hold key, mascot, placement (left, centre, right), size, opacity, launch at login, the widgets folder and anonymous usage sharing. Double-tap the hold key or press **⌃⌥L** to lock the pad on; again to release. The pad's outline is dashed while unlocked and solid while locked. A locked pad can also be clicked and its sliders dragged with the pointer; clicks outside it pass through.
 - **Gestures**: the shapes the middle pad recognizes. Teach a new one by drawing it three times.
 - **Snippets**: text a gesture types for you. Each needs a name and the text.
+- **Widgets**: your own numbers and graphs for the shelf; see [Widgets](#widgets).
 
 Settings are saved in `~/Library/Application Support/MacPad/config.json`.
 
@@ -46,7 +47,7 @@ Only one built-in feature is open at a time: opening another closes the one befo
 
 Click **Timer** on the shelf. A list opens beside it, and while it is open the whole trackpad is that list: slide up or down its **left half** and lift on **15**, **25** or **40** minutes. The last row is **− time +** for any other length, in steps of five. Lifting on the right half closes the list.
 
-The running timer grows out of the notch, then shrinks to a strip with the time beside it, and stays there after you let go of the hold key. Point at it to open it again, then pause or stop it. It opens by itself when time is up and rings until you stop it. Quitting MacPad forgets it.
+The running timer grows out of the notch, then shrinks to a strip with the time beside it, and stays there after you let go of the hold key. Point at it to open it again, then pause or stop it. It opens by itself when time is up and rings until you stop it. Quitting ASAP forgets it.
 
 ## Mirror
 
@@ -76,7 +77,7 @@ Click **My Tasks** on the shelf. Click a circle to mark a task done; done ones m
 
 ## AI Limits
 
-Click **AI Limits** to see how much of your subscriptions' limits is left, and when each resets. For Claude, MacPad asks the Claude Code installed on your Mac (`claude -p /usage`). With the ChatGPT app installed, a second row asks the `codex` tool inside it; those are the limits of its coding agent (Codex), as ChatGPT offers none for ordinary chats. Neither costs tokens. **Esc** closes the card.
+Click **AI Limits** to see how much of your subscriptions' limits is left, and when each resets. For Claude, ASAP asks the Claude Code installed on your Mac (`claude -p /usage`). With the ChatGPT app installed, a second row asks the `codex` tool inside it; those are the limits of its coding agent (Codex), as ChatGPT offers none for ordinary chats. Neither costs tokens. **Esc** closes the card.
 
 ## Widgets
 
@@ -87,7 +88,7 @@ Put your own numbers and graphs on the shelf. Open **Settings → Widgets** and 
 3. Click **Get Data**, then choose the big number and the graph from what came back.
 4. Click **Save**. The button appears at the end of the shelf the next time the pad comes up; click it for fresh data.
 
-The request, including any API key, is kept in your Mac's Keychain. MacPad only sends it to the link you gave; a pasted command is never run in Terminal.
+The request, including any API key, is kept in your Mac's Keychain. ASAP only sends it to the link you gave; a pasted command is never run in Terminal.
 
 ### Scripts (for developers)
 
@@ -101,13 +102,13 @@ A widget is any executable file (start a script with `#!`) that prints JSON and 
 
 All four are optional, but it needs a `value` or `points`. Without a `value`, the last point is shown. It has 20 seconds and may print up to 64 KB. If the card shows an error, run the script in Terminal to see why. Start from [examples/widgets](examples/widgets): Bitcoin's price (no setup on macOS 15 or later) and an EC2 instance's CPU (needs the AWS CLI).
 
-**A widget can do anything you can, and MacPad holds a powerful permission. Only add scripts you have read or wrote yourself.**
+**A widget can do anything you can, and ASAP holds a powerful permission. Only add scripts you have read or wrote yourself.**
 
 ## Presenter Notes
 
 Click **Presenter Notes** on the shelf: the pad flips over and stays up, also while you switch to your slides. Choose **Add Notes**, type a cue and press Return (⌥Return starts a new line); each one is added to the numbered list, where you can also edit or delete it. Scroll the list and change the text size from the card. **Close** flips it back; **Esc** is left to the slide show. The pad asks to be left out of screen captures, but don't count on it. The app saves plain text in local preferences. Avoid storing secrets.
 
-**Sharing a display can show this window.** Share just your slide window or browser tab and check from a second device before revealing anything. Cover hides the contents manually. Reopening starts covered. MacPad cannot detect or prevent capture.
+**Sharing a display can show this window.** Share just your slide window or browser tab and check from a second device before revealing anything. Cover hides the contents manually. Reopening starts covered. ASAP cannot detect or prevent capture.
 
 ## Music Cards
 
@@ -116,19 +117,19 @@ Click **Music Cards** on the shelf; while a song is playing they also open by th
 - **Two fingers, left or right** on the middle pad: next or previous song. This works with the cards closed too, while Spotify is running; the shelf then scrolls with two fingers on the top strip of the trackpad.
 - **Hold one finger still** on the middle pad: keeps skipping forward until you lift it.
 
-Letting go of the key closes the cards. MacPad controls the Spotify app on your Mac, so macOS asks once for permission. If the card says to allow it, turn Spotify on for MacPad under System Settings → Privacy & Security → Automation.
+Letting go of the key closes the cards. ASAP controls the Spotify app on your Mac, so macOS asks once for permission. If the card says to allow it, turn Spotify on for ASAP under System Settings → Privacy & Security → Automation.
 
-The covers fill in as songs play: a song MacPad has not seen yet shows a soft gradient in place of its cover.
+The covers fill in as songs play: a song ASAP has not seen yet shows a soft gradient in place of its cover.
 
 ## Bolt Run
 
-Click **Bolt Run** on the shelf. The pad spins into a black and white runner in the pad's place: press **Space** to jump the crates, cones, rolling gears and drones, which keep coming faster. White on black to start with, the colours swap at 1000, and back every 1000 after. Your best score is kept. **Esc** or switching apps closes it. While it is open, Space goes to the game and not to other apps.
+Click **Bolt Run** on the shelf. The pad spins into an endless runner drawn like a subway map on black: the ASAP mascot runs along the lines, and you press **Space** to jump stacks of coloured keyboard keys that keep coming faster. Stacks grow to three keys at 150 points, and wide keys join at 300. Your best score is kept. **Esc** or switching apps closes it. While it is open, Space goes to the game and not to other apps.
 
 ## Updates, feedback and usage counts
 
 - **Updates:** released builds update themselves with [Sparkle](https://sparkle-project.org); **Check for Updates…** is in the menu.
-- **Feedback:** **Send Feedback…** opens a form in your browser with the MacPad and macOS versions filled in.
-- **Usage counts:** off unless you agree. **Share Anonymous Usage** in the menu turns it on or off. It sends, through [TelemetryDeck](https://telemetrydeck.com): which features you open (not which app, folder or snippet), whether the permission is granted, the MacPad and macOS versions, your Mac model, screen size, language, region, time zone and appearance settings, and how often and how long MacPad is used, under a random ID. It never sends keys, cards, contacts, notes, tasks, song names, widget names, files or screenshots.
+- **Feedback:** **Send Feedback…** opens a form in your browser with the ASAP and macOS versions filled in.
+- **Usage counts:** off unless you agree. **Share Anonymous Usage** in the menu turns it on or off. It sends, through [TelemetryDeck](https://telemetrydeck.com): which features you open (not which app, folder or snippet), whether the permission is granted, the ASAP and macOS versions, your Mac model, screen size, language, region, time zone and appearance settings, and how often and how long ASAP is used, under a random ID. It never sends keys, cards, contacts, notes, tasks, song names, widget names, files or screenshots.
 
 ### Releasing
 
@@ -136,10 +137,11 @@ Tagging `v*` builds, signs and publishes the DMG and the update feed. It needs t
 
 ## Install
 
-1. Download `MacPad-<version>.dmg` from [Releases](../../releases) and open it.
-2. Drag `MacPad.app` to `Applications` and open it. Builds are not notarized yet, so macOS will ask you to confirm in **System Settings → Privacy & Security → Open Anyway**.
-3. Grant the permission. MacPad needs it to see when ⌘ is held and to stop the cursor moving while you use the pad. In System Settings → Privacy & Security the pane is called **Accessibility** before macOS 27, **Device Control and Data Access** on macOS 27.0 to 27.2, and **System & App Protection Override** on 27.3 and later (click +, choose MacPad, then the grey "Override System Protections" button). The MacPad menu shows whether the permission is active.
-4. MacPad lives in the menu bar. Hold Right ⌘ for a moment, or hold it and touch the trackpad. Change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn.
+1. Download `ASAP-<version>.dmg` from [Releases](../../releases) and open it.
+2. Drag `ASAP.app` to `Applications` and open it. Builds are not notarized yet, so macOS will ask you to confirm in **System Settings → Privacy & Security → Open Anyway**.
+3. Grant the permission. ASAP needs it to see when ⌘ is held and to stop the cursor moving while you use the pad. In System Settings → Privacy & Security the pane is called **Accessibility** before macOS 27, **Device Control and Data Access** on macOS 27.0 to 27.2, and **System & App Protection Override** on 27.3 and later (click +, choose ASAP, then the grey "Override System Protections" button). The ASAP menu shows whether the permission is active.
+The first time, a welcome window walks you through this permission, lets you try the pad, and offers a few settings.
+4. ASAP lives in the menu bar. Hold Right ⌘ for a moment, or hold it and touch the trackpad. Change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn.
 
 Requires macOS 14 Sonoma or later. Apple silicon and Intel.
 
@@ -148,12 +150,12 @@ Requires macOS 14 Sonoma or later. Apple silicon and Intel.
 Only the Xcode Command Line Tools are needed.
 
 ```sh
-scripts/bundle.sh 0.1.0   # builds build/MacPad.app
-scripts/dmg.sh 0.1.0      # wraps it in build/MacPad-0.1.0.dmg
-open build/MacPad.app
+scripts/bundle.sh 0.1.0   # builds build/ASAP.app
+scripts/dmg.sh 0.1.0      # wraps it in build/ASAP-0.1.0.dmg
+open build/ASAP.app
 ```
 
-The app icon is generated by `scripts/icon.swift` into `Assets/AppIcon.icns`.
+`scripts/icon.sh` renders `docs/icon.svg` into `Assets/AppIcon.icns`; the shelf and game mascot is `docs/mascot.svg`, its paths copied into `Sources/ASAP/MascotArt.swift`.
 
 `swift build` builds the bare binary, `swift test` runs the tests (needs full Xcode for XCTest). Run `scripts/dev-cert.sh` once so rebuilds keep the same signature and macOS keeps the permission.
 
@@ -163,7 +165,7 @@ The app icon is generated by `scripts/icon.swift` into `Assets/AppIcon.icns`.
 - A `CGEvent` tap watches the ⌘ key and drops mouse events while ⌘ is held and a finger is on the pad.
 - Shapes are matched with the $1 Unistroke Recognizer against the samples you drew when teaching them.
 - Media keys are posted as system-defined events. Volume is set through AppleScript, brightness through the private `DisplayServices` framework.
-- The pad is an `NSPanel` with a SwiftUI view. Zones are a plain array in `Sources/MacPad/Layout.swift`; add or rearrange them there.
+- The pad is an `NSPanel` with a SwiftUI view. Zones are a plain array in `Sources/ASAP/Layout.swift`; add or rearrange them there.
 
 ## Known limits
 

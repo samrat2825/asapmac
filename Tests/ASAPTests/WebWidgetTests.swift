@@ -1,5 +1,5 @@
 import XCTest
-@testable import MacPad
+@testable import ASAP
 
 final class WebWidgetTests: XCTestCase {
     func testReadsACurlCommandWithoutAShell() throws {

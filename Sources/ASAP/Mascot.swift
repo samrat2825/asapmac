@@ -1,16 +1,17 @@
 import AVFoundation
 import SwiftUI
 
-/// A pixel-art pet living on the shelf: it sits, strolls, naps, comes over to the pointer, and answers clicks:
+/// The ASAP mascot, or a pixel-art pet, living on the shelf: it sits, strolls, naps, comes over to the pointer, and answers clicks:
 /// once it speaks, twice it swipes a paw, three times it runs a lap of the shelf.
 enum Mascot: String, CaseIterable {
-    case cat, dog, fox, rabbit, panda, frog, duck, penguin, none
+    case asap, cat, dog, fox, rabbit, panda, frog, duck, penguin, none
 
-    var title: String { rawValue.capitalized }
+    var title: String { self == .asap ? "ASAP" : rawValue.capitalized }
 
     /// What a single click gets out of it.
     var voice: (words: String, pitch: Float) {
         switch self {
+        case .asap: ("Hi there!", 1.5)
         case .dog: ("Woof woof!", 1.6)
         case .fox: ("Yip yip!", 1.7)
         case .rabbit: ("Squeak!", 2.0)
@@ -32,9 +33,9 @@ enum Mascot: String, CaseIterable {
 
     /// The coloured pixels of a pose, without the outline. F fur, S shade, L light, D dark parts, E eyes (and the dog's nose), N pink or orange, C collar, K black.
     func pixels(_ pose: Pose) -> [Cell: Character] {
-        guard self != .none else { return [:] }
+        guard self != .none, self != .asap else { return [:] }   // ASAP is drawn from `MascotArt`
         let art: (sit: [String], stand: [String], lie: [String]) = switch self {
-        case .cat, .none: (Self.catSit, Self.catStand, Self.catLie)
+        case .cat, .none, .asap: (Self.catSit, Self.catStand, Self.catLie)
         case .dog: (Self.dogSit, Self.dogStand, Self.dogLie)
         case .fox: (Self.foxSit, Self.foxStand, Self.foxLie)
         case .rabbit: (Self.rabbitSit, Self.rabbitStand, Self.rabbitLie)
@@ -510,7 +511,7 @@ enum Mascot: String, CaseIterable {
     func colour(_ c: Character) -> Color {
         // Fur, shade, light.
         let coat: (Int, Int, Int) = switch self {
-        case .cat, .none: (0xFAF7F0, 0xC2BDB8, 0xFFFFFF)
+        case .cat, .none, .asap: (0xFAF7F0, 0xC2BDB8, 0xFFFFFF)
         case .dog: (0xE6A84F, 0xB87D33, 0xF7D994)
         case .fox: (0xE8702A, 0xB5501A, 0xFFF4E6)
         case .rabbit: (0xD9C3AE, 0xAE9580, 0xFFF8F0)
@@ -535,6 +536,7 @@ enum Mascot: String, CaseIterable {
 
     /// Draws a pose in a `size` area, outlined so it shows up on any wallpaper.
     func draw(_ pose: Pose, in context: GraphicsContext) {
+        if self == .asap { return Self.drawASAP(pose, in: context) }
         let filled = pixels(pose)
         func square(_ c: Cell, _ colour: Color) {
             // A hair over a cell, so scaling leaves no seams.
@@ -544,6 +546,22 @@ enum Mascot: String, CaseIterable {
         for c in edge where filled[c] == nil { square(c, colour(" ")) }
         // In a fixed order, so the overlaps don't flicker from one tick to the next.
         for (c, ch) in filled.sorted(by: { ($0.key.y, $0.key.x) < ($1.key.y, $1.key.x) }) { square(c, colour(ch)) }
+    }
+
+    /// Stands on the bottom of `size`: it waddles to walk, squashes to lie down and leans in to swipe.
+    private static func drawASAP(_ pose: Pose, in context: GraphicsContext) {
+        var context = context
+        let scale = size.height / MascotArt.size.height
+        context.translateBy(x: size.width / 2, y: size.height)    // turns and squashes about its feet
+        switch pose {
+        case .walk(let frame): context.rotate(by: .radians([-0.08, 0, 0.08, 0][frame % 4]))
+        case .swipe: context.rotate(by: .radians(0.22))
+        case .lie: context.scaleBy(x: 1.1, y: 0.7)
+        case .sit, .blink: break
+        }
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: -MascotArt.size.width / 2, y: -MascotArt.size.height)
+        for (path, colour) in MascotArt.layers(eyesClosed: pose == .blink || pose == .lie) { context.fill(Path(path), with: .color(Color(cgColor: colour))) }
     }
 
     enum Trick: Equatable {

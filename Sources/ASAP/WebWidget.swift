@@ -40,14 +40,14 @@ struct WebRequest: Codable, Equatable {
             if harmless.contains(flag) { continue }
             if flag == "G" || flag == "get" { asQuery = true; continue }
             if flag == "I" || flag == "head" { throw Problem("This command only asks for headers, so there is no data to show.") }
-            guard takesValue.contains(flag) else { throw Problem("MacPad doesn’t understand “\(word)”. Remove it, or fill in the details below.") }
+            guard takesValue.contains(flag) else { throw Problem("ASAP doesn’t understand “\(word)”. Remove it, or fill in the details below.") }
             if value == nil { guard !rest.isEmpty else { throw Problem("“\(word)” is missing what comes after it.") }; value = rest.removeFirst() }
             let v = value!
             switch flag {
             case "H", "header": headers.append(v)
             case "X", "request": method = v.uppercased()
             case "d", "data", "data-ascii", "data-binary", "data-raw", "data-urlencode", "json":
-                if v.hasPrefix("@") && flag != "data-raw" { throw Problem("MacPad can’t read a file into a request. Paste the text itself instead.") }
+                if v.hasPrefix("@") && flag != "data-raw" { throw Problem("ASAP can’t read a file into a request. Paste the text itself instead.") }
                 data.append(flag == "data-urlencode" ? encode(v) : v)
                 if flag == "json" { headers += ["Content-Type: application/json", "Accept: application/json"] }
             case "u", "user": headers.append("Authorization: Basic " + Data(v.utf8).base64EncodedString())

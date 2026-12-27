@@ -18,6 +18,7 @@ final class Controller {
     private let limits = AILimits()
     private let widget = WidgetCard()
     var onRun: ((ActionSpec) -> Void)?
+    var onTried: ((Onboarding.Try) -> Void)?
     private var flips = 0
     private var cardsOver: pid_t?   // the app that was in front when the cards came up
     private var menuTouched = false          // a finger is down on the open timer list
@@ -59,7 +60,8 @@ final class Controller {
     private var padActive: Bool { keyHeld || locked }
     var permitted: Bool { tap != nil }
 
-    func start() {
+    /// `prompt: false` leaves the permission question to the welcome window.
+    func start(prompt: Bool = true) {
         state.levels = [.brightness: Actions.level(.brightness), .volume: Actions.level(.volume)]
         Multitouch.onFrame = { [weak self] in self?.frame($0) }
         Multitouch.start()
@@ -78,7 +80,7 @@ final class Controller {
             refreshZones()
             if tap != nil { onStatus?("Hold \(Store.shared.config.holdKey.title) and touch the trackpad") }
         }
-        state.press = { [weak self] a in self?.run(a) }
+        state.press = { [weak self] a in self?.onTried?(.click); self?.run(a) }
         mirror.onClick = { [weak self] in self?.mirror.close(); self?.cover() }
         widget.onClose = { [weak self] in self?.cover() }
         timer.onRing = { [weak self] in self?.music.close(); self?.mirror.close(); self?.speed.close(); self?.limits.close(); self?.widget.close(); self?.cover() }
@@ -122,8 +124,12 @@ final class Controller {
         }
         state.slide = { [weak self] s, v in self?.setLevel(s, v) }
         state.turn = { [weak self] page in self?.state.page = page; self?.refreshZones() }
-        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+        if prompt { Controller.askPermission() }
         installTap()
+    }
+
+    static func askPermission() {
+        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
     }
 
     private func installTap() {
@@ -138,7 +144,7 @@ final class Controller {
         }, userInfo: me) else {
             // No permission yet: try again until the user grants it in System Settings.
             diag("full default tap failed")
-            onStatus?("Needs permission: add MacPad under \(Controller.permissionPane) and turn it on")
+            onStatus?("Needs permission: add ASAP under \(Controller.permissionPane) and turn it on")
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.installTap() }
             return
         }
@@ -211,6 +217,7 @@ final class Controller {
               case .button(let a) = zones[zone].kind else { return false }
         dropTouches()
         pressed = true
+        onTried?(.click)
         DispatchQueue.main.async { [weak self] in self?.run(a) }   // the event tap must not wait for it
         return true
     }
@@ -231,7 +238,7 @@ final class Controller {
 
     private func scrollShelf(by points: Double) {
         let to = min(max(state.shelfScroll + points, 0), Layout.maxShelfScroll)
-        if to != state.shelfScroll { state.shelfScroll = to; refreshZones() }
+        if to != state.shelfScroll { state.shelfScroll = to; refreshZones(); onTried?(.scroll) }
     }
 
     /// Two fingers moving sideways together scroll the shelf, wherever they are but the button row, which has its own pages.
@@ -273,7 +280,7 @@ final class Controller {
         keyHeld = held
         showTimer?.invalidate()
         if held {
-            if Date().timeIntervalSince(lastKeyDown) < 0.4 && !state.formUp { setLocked(!locked) }   // not on ⌘V pressed twice
+            if Date().timeIntervalSince(lastKeyDown) < 0.4 && !state.formUp { setLocked(!locked); onTried?(.lock) }   // not on ⌘V pressed twice
             lastKeyDown = Date()
             if locked { return }
             loadWidgets()
@@ -289,6 +296,7 @@ final class Controller {
     private func showPad() {
         let was = state.shown
         overlay.show()
+        if keyHeld { onTried?(.hold) }
         guard !was, music.sounding, music.running, !music.open, !state.busy, !screenLocked,   // not when a screen is opening
               !mirror.open, !speed.open, !limits.open, !widget.open else { return }
         music.toggle()
@@ -661,6 +669,7 @@ final class Controller {
     }
 
     private func setLevel(_ s: Dial, _ v: Double) {
+        onTried?(.slide)
         // A resting finger wavers: the screen shows that, the ear does not, so brightness takes a wider step.
         if abs(v - (state.levels[s] ?? -1)) >= (s == .brightness ? 0.012 : 0.005) || ((v == 0 || v == 1) && v != state.levels[s]) { state.levels[s] = v; Actions.setLevel(s, v) }
     }
@@ -717,9 +726,9 @@ final class Controller {
     }
 }
 
-/// Appends a line to ~/Library/Logs/MacPad.log.
+/// Appends a line to ~/Library/Logs/ASAP.log.
 func diag(_ line: String) {
-    let url = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/MacPad.log")
+    let url = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/ASAP.log")
     let data = Data("\(Date()) \(line)\n".utf8)
     if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(data); try? h.close() } else { try? data.write(to: url) }
 }

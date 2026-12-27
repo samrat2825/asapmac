@@ -1,0 +1,148 @@
+import AppKit
+import SwiftUI
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+    private let controller = Controller()
+    private var item: NSStatusItem!
+    private var settings: NSWindow?
+    private let services = Services()
+    private var lock: NSMenuItem!
+    private let onboarding = Onboarding()
+    private var welcome: NSWindow?
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        let firstRun = Onboarding.due(hasSettings: FileManager.default.fileExists(atPath: Store.url.path))   // before Store loads
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = Self.menuBarIcon()
+        let menu = NSMenu()
+        let status = menu.addItem(withTitle: "Starting…", action: nil, keyEquivalent: "")
+        let permission = menu.addItem(withTitle: "Grant Permission…", action: #selector(openSystemSettings), keyEquivalent: "")
+        controller.onStatus = { [weak self] in
+            status.title = $0
+            guard let self else { return }
+            permission.isHidden = controller.permitted
+            let granted = controller.permitted && !onboarding.permitted
+            onboarding.permitted = controller.permitted
+            if granted { showWindow(welcome) }   // back in front of System Settings
+        }
+        menu.addItem(.separator())
+        // The shortcuts shown here are handled globally by the Controller's event tap, not by this menu.
+        let draw = menu.addItem(withTitle: "Draw on Screen", action: #selector(toggleDraw), keyEquivalent: "d")
+        draw.keyEquivalentModifierMask = [.control, .option]
+        controller.onDrawing = { draw.state = $0 ? .on : .off }
+        lock = menu.addItem(withTitle: "Lock Pad On", action: #selector(toggleLock), keyEquivalent: "l")
+        lock.keyEquivalentModifierMask = [.control, .option]
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        services.addItems(to: menu)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit ASAP", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.delegate = self
+        item.menu = menu
+        NSApp.mainMenu = Self.editMenu()
+        controller.onRun = { [weak self] action in self?.services.opened(action) }
+        controller.onTried = { [weak self] in self?.onboarding.tried.insert($0) }
+        controller.start(prompt: !firstRun)
+        services.start(ask: !firstRun)
+        if firstRun { openWelcome() }
+    }
+
+    private func openWelcome() {
+        let view = WelcomeView(model: onboarding, usage: services.usage, openSettings: { [weak self] in
+            Controller.askPermission()   // puts ASAP in the list
+            self?.openSystemSettings()
+        }, finish: { [weak self] in
+            Onboarding.done()
+            self?.welcome?.close()
+        })
+        let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        w.title = "Welcome to ASAP"
+        w.contentView = NSHostingView(rootView: view)
+        w.isReleasedWhenClosed = false
+        w.delegate = self
+        w.center()
+        welcome = w
+        showWindow(w)
+    }
+
+    private func showWindow(_ window: NSWindow?) {
+        guard let window else { return }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Closed early with the permission in place: they know their way, so it does not come back. Without it, it does.
+    func windowWillClose(_ note: Notification) {
+        if controller.permitted { Onboarding.done() }
+        welcome = nil
+    }
+
+    /// Opening the app again brings back a welcome that is lost behind other windows.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        showWindow(welcome)
+        return true
+    }
+
+    /// The mascot's outline and face as a template image, so it follows the menu bar's colour.
+    private static func menuBarIcon() -> NSImage {
+        let scale = 18 / MascotArt.size.height
+        let image = NSImage(size: NSSize(width: MascotArt.size.width * scale, height: 18), flipped: true) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.scaleBy(x: scale, y: scale)
+            // Legs first, so the head covers where they join.
+            for part in MascotArt.legs.map(\.foot) + [MascotArt.head] {
+                context.setBlendMode(.normal); context.addPath(MascotArt.rim(part, 16)); context.fillPath()
+                context.setBlendMode(.clear); context.addPath(part); context.fillPath()
+            }
+            context.setBlendMode(.normal)
+            for part in MascotArt.legs.map(\.thigh) + [MascotArt.eyes(closed: false), MascotArt.mouth] { context.addPath(part); context.fillPath() }
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "ASAP"
+        return image
+    }
+
+    @objc private func toggleDraw() { controller.setDrawing(!controller.drawing) }
+    @objc private func toggleLock() { controller.setLocked(!controller.locked) }
+
+    func menuWillOpen(_ menu: NSMenu) { lock.state = controller.locked ? .on : .off }
+
+    @objc private func openSettings() {
+        if settings == nil {
+            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            w.title = "ASAP Settings"
+            w.contentView = NSHostingView(rootView: SettingsView(controller: controller, usage: services.usage))
+            w.isReleasedWhenClosed = false
+            w.center()
+            settings = w
+        }
+        showWindow(settings)
+    }
+
+    /// Never seen (the app has no menu bar of its own), but without it ⌘C, ⌘V and ⌘A do nothing in text fields.
+    private static func editMenu() -> NSMenu {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let menu = NSMenu()
+        let item = NSMenuItem()
+        item.submenu = edit
+        menu.addItem(item)
+        return menu
+    }
+
+    @objc private func openSystemSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()

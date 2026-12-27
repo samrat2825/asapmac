@@ -45,7 +45,7 @@ enum PadScreen: Equatable { case breathing(since: Date), contacts, cards, cardFo
 /// The pad as drawn in Figma, at `Layout.size`: the shelf of features above the outlined trackpad area.
 struct PadView: View {
     var state: PadState
-    @AppStorage("mascot") private var mascot = Mascot.cat
+    @AppStorage("mascot") private var mascot = Mascot.asap
     private static let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
     var body: some View {
@@ -146,15 +146,15 @@ private struct ScreenWindow<Accessory: View, Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        let box = Layout.box
+        let box = Layout.box, height: CGFloat = state.game == nil ? 26 : 32   // room for the game's larger text
         ZStack(alignment: .topLeading) {
             HStack {
-                Button { state.closeScreen() } label: { Pill { Text(exit).font(.system(size: 13)) }.opacity(0.5) }
+                Button { state.closeScreen() } label: { Pill(height: height) { Text(exit).font(.system(size: state.game == nil ? 13 : Runner.text)) }.opacity(0.5) }
                     .buttonStyle(.plain).accessibilityLabel("Close")
                 Spacer()
                 accessory()
             }
-            .frame(width: 520, height: 26)
+            .frame(width: 520, height: height)
             .offset(x: (box.width - 520) / 2, y: box.minY - 34)
             content()
                 .frame(width: box.width, height: box.height)
@@ -166,8 +166,9 @@ private struct ScreenWindow<Accessory: View, Content: View>: View {
 }
 
 private struct Pill<Content: View>: View {
+    var height: CGFloat = 26
     @ViewBuilder var content: () -> Content
-    var body: some View { content().foregroundStyle(.white).padding(.horizontal, 10).frame(height: 26).background(.black, in: Capsule()) }
+    var body: some View { content().foregroundStyle(.white).padding(.horizontal, 10).frame(height: height).background(.black, in: Capsule()) }
 }
 
 private struct ScorePill: View {
@@ -175,12 +176,12 @@ private struct ScorePill: View {
     var body: some View {
         // Every hundred the score blinks.
         let blink = game.score >= 100 && game.score % 100 < 15 && !game.over && game.score % 6 >= 3
-        Pill {
+        Pill(height: 32) {
             HStack(spacing: 10) {
                 Text(String(format: "HI %05d", max(game.best, game.score))).foregroundStyle(.gray)
                 Text(String(format: "%05d", game.score)).opacity(blink ? 0 : 1)
             }
-            .font(.system(size: 14, weight: .bold, design: .monospaced))
+            .font(.system(size: Runner.text, weight: .bold, design: .monospaced))
         }
     }
 }
@@ -359,14 +360,14 @@ final class Overlay {
     /// Keeps the pad out of screenshots and shares while it shows cards. Newer capture APIs may ignore this.
     func setPrivate(_ on: Bool) { panel.sharingType = on ? .none : .readOnly }
 
-    /// Lets the pad take the keyboard while the card form is up, without bringing MacPad in front of the app being used.
+    /// Lets the pad take the keyboard while the card form is up, without bringing ASAP in front of the app being used.
     func setTyping(_ on: Bool) {
         guard panel.typing != on else { return }
         panel.typing = on
         // Menus and the colour picker open below the screen-saver level, so the pad comes down while there is a form.
         panel.level = on ? NSWindow.Level(rawValue: NSWindow.Level.floating.rawValue - 1) : .screenSaver
         if !on, NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.close() }
-        if on { NSColorPanel.shared.hidesOnDeactivate = false }   // MacPad is never the app in front
+        if on { NSColorPanel.shared.hidesOnDeactivate = false }   // ASAP is never the app in front
         if on { panel.makeKey() }
         else if panel.isVisible { panel.orderOut(nil); panel.orderFrontRegardless() }   // hands the keyboard back
     }

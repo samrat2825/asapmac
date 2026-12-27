@@ -32,8 +32,7 @@ struct UsageSwitch {
 struct GeneralTab: View {
     @Bindable var store: Store
     let usage: UsageSwitch?
-    @AppStorage("mascot") private var mascot = Mascot.cat
-    @State private var login = false
+    @AppStorage("mascot") private var mascot = Mascot.asap
     @State private var sharing = false
 
     var body: some View {
@@ -52,7 +51,7 @@ struct GeneralTab: View {
                 percentSlider("Opacity", $store.config.opacity, 0.2...1)
             }
             Section("System") {
-                Toggle("Launch at login", isOn: Binding(get: { login }, set: setLogin))
+                LoginToggle()
             }
             if let usage {
                 Section {
@@ -65,7 +64,7 @@ struct GeneralTab: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { login = SMAppService.mainApp.status == .enabled; sharing = usage?.isOn() ?? false }
+        .onAppear { sharing = usage?.isOn() ?? false }
     }
 
     private func note(_ text: String) -> some View {
@@ -78,11 +77,20 @@ struct GeneralTab: View {
             Text("\(Int((value.wrappedValue * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
         }
     }
+}
+
+struct LoginToggle: View {
+    @State private var login = false
+
+    var body: some View {
+        Toggle("Launch at login", isOn: Binding(get: { login }, set: setLogin))
+            .onAppear { login = SMAppService.mainApp.status == .enabled }
+    }
 
     private func setLogin(_ on: Bool) {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-        } catch { NSLog("MacPad: launch at login failed: \(error)") }
+        } catch { NSLog("ASAP: launch at login failed: \(error)") }
         login = SMAppService.mainApp.status == .enabled
     }
 }
@@ -287,7 +295,7 @@ struct SnippetsTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Text MacPad types for you. Give a shape the snippet under Gestures.").font(.caption).foregroundStyle(.secondary)
+            Text("Text ASAP types for you. Give a shape the snippet under Gestures.").font(.caption).foregroundStyle(.secondary)
             List(selection: $selected) {
                 ForEach(store.config.snippets) { s in
                     VStack(alignment: .leading) {

@@ -94,7 +94,7 @@ import SwiftUI
         return true
     }
 
-    /// macOS asks the first time and waits for the answer. Asked from a child process, which counts as MacPad:
+    /// macOS asks the first time and waits for the answer. Asked from a child process, which counts as ASAP:
     /// the call that only asks (AEDeterminePermissionToAutomateTarget) can stay unanswered for good.
     private func authorize() {
         guard asking == nil else { return }
@@ -126,7 +126,7 @@ import SwiftUI
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) { if child.isRunning { child.terminate() } }
     }
 
-    private static let allowHint = "Allow MacPad to control Spotify under System Settings › Privacy & Security › Automation"
+    private static let allowHint = "Allow ASAP to control Spotify under System Settings › Privacy & Security › Automation"
 
     /// What to show after asking Spotify for its state, or nil when it answered. -1743 is macOS saying no.
     static func verdict(status: Int32, errors: String) -> String? {

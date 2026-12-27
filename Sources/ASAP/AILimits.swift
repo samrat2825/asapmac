@@ -88,7 +88,7 @@ import SwiftUI
         do { try p.run() } catch { chatGPT = .failed("Couldn’t start ChatGPT’s tool"); return }
         codex = p
         let ask = """
-        {"id":0,"method":"initialize","params":{"clientInfo":{"name":"macpad","version":"1.0"}}}
+        {"id":0,"method":"initialize","params":{"clientInfo":{"name":"asap","version":"1.0"}}}
         {"method":"initialized"}
         {"id":1,"method":"account/rateLimits/read"}
 
@@ -210,7 +210,7 @@ struct AILimitsView: View {
     private func row(_ name: String, _ app: String, _ state: AILimits.State) -> some View {
         GridRow {
             HStack(spacing: 10) {
-                // The installed app's own icon, so no logo is shipped with MacPad.
+                // The installed app's own icon, so no logo is shipped with ASAP.
                 if let icon = ActionSpec.openApp(app).appIcon { Image(nsImage: icon).resizable().frame(width: 38, height: 38) }
                 else { Image(systemName: "sparkle").font(.system(size: 22)).frame(width: 38, height: 38) }
                 Text(name).font(.system(size: 18, weight: .bold))

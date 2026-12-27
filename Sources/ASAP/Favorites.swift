@@ -135,7 +135,7 @@ struct FavoritesView: View {
     @ViewBuilder private func reach(_ p: Favorite, _ via: Favorite.Via, _ symbol: String, _ label: String, _ color: Color) -> some View {
         let url = p.url(via)
         Button { if let url { NSWorkspace.shared.open(url); reached() } } label: {
-            Image(systemName: symbol).font(.system(size: 32)).frame(width: 72, height: 72).background(color, in: Circle())
+            Image(systemName: symbol).font(.system(size: 22)).frame(width: 50, height: 50).background(color, in: Circle())
         }
         .buttonStyle(.plain)
         .disabled(url == nil)

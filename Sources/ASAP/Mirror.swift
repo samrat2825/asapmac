@@ -9,7 +9,7 @@ import VideoToolbox
     private(set) var problem: String?
     @ObservationIgnored private var wanted = false
     @ObservationIgnored private let session = AVCaptureSession()
-    @ObservationIgnored private let queue = DispatchQueue(label: "com.macpad.camera")   // start and stop stay in order
+    @ObservationIgnored private let queue = DispatchQueue(label: "com.asap.camera")   // start and stop stay in order
 
     func start() {
         wanted = true
@@ -17,7 +17,7 @@ import VideoToolbox
         AVCaptureDevice.requestAccess(for: .video) { granted in
             DispatchQueue.main.async { [self] in
                 guard wanted else { return }   // closed while macOS was still asking
-                guard granted else { problem = "Allow MacPad under System Settings › Privacy & Security › Camera"; return }
+                guard granted else { problem = "Allow ASAP under System Settings › Privacy & Security › Camera"; return }
                 queue.async { [self] in
                     if configure() { session.startRunning() } else { DispatchQueue.main.async { self.problem = "No camera found" } }
                 }
@@ -37,7 +37,7 @@ import VideoToolbox
               session.canAddInput(input) else { return false }
         let output = AVCaptureVideoDataOutput()
         output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-        output.setSampleBufferDelegate(self, queue: DispatchQueue(label: "com.macpad.camera.frames"))
+        output.setSampleBufferDelegate(self, queue: DispatchQueue(label: "com.asap.camera.frames"))
         guard session.canAddOutput(output) else { return false }
         session.addInput(input)
         session.addOutput(output)

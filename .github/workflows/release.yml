@@ -28,19 +28,19 @@ jobs:
           rm "$RUNNER_TEMP/cert.p12"
           # codesign takes a self-signed certificate by its hash, trusted or not.
           echo "CODESIGN_IDENTITY=$(security find-identity -p codesigning "$KC" | awk '/[0-9A-F]{40}/ {print $2; exit}')" >> "$GITHUB_ENV"
-      - run: MACPAD_RELEASE=yes scripts/bundle.sh "${GITHUB_REF_NAME#v}"
+      - run: ASAP_RELEASE=yes scripts/bundle.sh "${GITHUB_REF_NAME#v}"
       - run: scripts/dmg.sh "${GITHUB_REF_NAME#v}"
       - name: Write the update feed
         env:
           SPARKLE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
-          mkdir build/feed && cp build/MacPad-*.dmg build/feed/
+          mkdir build/feed && cp build/ASAP-*.dmg build/feed/
           echo "$SPARKLE_KEY" | .build/artifacts/sparkle/Sparkle/bin/generate_appcast --ed-key-file - \
             --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" build/feed
           # A public key in Info.plist that does not match the private one leaves the feed unsigned: nobody could update.
           grep -q 'sparkle:edSignature=' build/feed/appcast.xml || { echo "::error::The feed is unsigned: check SUPublicEDKey in Info.plist"; exit 1; }
       - run: |
-          gh release create "$GITHUB_REF_NAME" build/MacPad-*.dmg build/feed/appcast.xml --generate-notes --title "MacPad $GITHUB_REF_NAME" \
-            || gh release upload "$GITHUB_REF_NAME" build/MacPad-*.dmg build/feed/appcast.xml --clobber
+          gh release create "$GITHUB_REF_NAME" build/ASAP-*.dmg build/feed/appcast.xml --generate-notes --title "ASAP $GITHUB_REF_NAME" \
+            || gh release upload "$GITHUB_REF_NAME" build/ASAP-*.dmg build/feed/appcast.xml --clobber
         env:
           GH_TOKEN: ${{ github.token }}

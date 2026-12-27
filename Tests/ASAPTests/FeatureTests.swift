@@ -1,5 +1,5 @@
 import XCTest
-@testable import MacPad
+@testable import ASAP
 
 final class FeatureTests: XCTestCase {
     func testShelfScrollsToTheEndWithNoDeadSpot() {
@@ -13,6 +13,19 @@ final class FeatureTests: XCTestCase {
         for scroll in stride(from: 0, through: Layout.maxShelfScroll, by: 7) {
             for x in stride(from: 0.0, through: 1, by: 0.02) { XCTAssertFalse(title(scroll, x).isEmpty) }
         }
+    }
+
+    func testWelcomeIsForFirstInstallsOnly() {
+        let store = UserDefaults(suiteName: "ASAPTests.welcome")!
+        func fresh() { store.removePersistentDomain(forName: "ASAPTests.welcome") }
+        fresh()
+        XCTAssertTrue(Onboarding.due(in: store, hasSettings: false))
+        XCTAssertTrue(Onboarding.due(in: store, hasSettings: true))   // quit half way: the file is there now
+        Onboarding.done(in: store)
+        XCTAssertFalse(Onboarding.due(in: store, hasSettings: true))
+        fresh()
+        XCTAssertFalse(Onboarding.due(in: store, hasSettings: true))   // an update
+        fresh()
     }
 
     func testCardNetworkIsReadFromTheNumber() {
@@ -145,8 +158,8 @@ final class FeatureTests: XCTestCase {
     }
 
     func testTodos() {
-        let store = UserDefaults(suiteName: "MacPadTests.todos")!
-        store.removePersistentDomain(forName: "MacPadTests.todos")
+        let store = UserDefaults(suiteName: "ASAPTests.todos")!
+        store.removePersistentDomain(forName: "ASAPTests.todos")
         let todos = Todos(store: store)
         todos.add("  ")
         todos.add("Laundry")
@@ -160,7 +173,7 @@ final class FeatureTests: XCTestCase {
     }
 
     func testMascotSprites() {
-        for m in Mascot.allCases where m != .none {
+        for m in Mascot.allCases where m != .none && m != .asap {
             for pose: Mascot.Pose in [.sit, .blink, .lie, .swipe, .walk(0), .walk(1), .walk(2), .walk(3)] {
                 let cells = m.pixels(pose).keys
                 XCTAssertFalse(cells.isEmpty)
@@ -168,6 +181,9 @@ final class FeatureTests: XCTestCase {
             }
         }
         XCTAssertTrue(Mascot.none.pixels(.sit).isEmpty)
+        // A typo in the traced path data would crash or stray outside the art.
+        let art = CGRect(origin: .zero, size: MascotArt.size).insetBy(dx: -1, dy: -1)
+        XCTAssertTrue(MascotArt.layers().allSatisfy { !$0.0.isEmpty && art.contains($0.0.boundingBoxOfPath) })
         // A planted foot goes back exactly as far as the body goes forward.
         for p in 0..<2 { XCTAssertEqual(Mascot.foot(p + 1).dx, Mascot.foot(p).dx - 1) }
     }

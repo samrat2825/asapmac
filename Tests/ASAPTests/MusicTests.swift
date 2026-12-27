@@ -1,5 +1,5 @@
 import XCTest
-@testable import MacPad
+@testable import ASAP
 
 final class MusicTests: XCTestCase {
     private func t(_ id: String) -> Track { Track(id: id, title: id, artist: "", art: nil) }

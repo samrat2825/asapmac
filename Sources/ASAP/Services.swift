@@ -10,18 +10,18 @@ final class Services: NSObject {
 
     private static func info(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
     private static var version: String { info("CFBundleShortVersionString") }
-    private var appID: String { Self.info("MPTelemetryDeckAppID") }
+    private var appID: String { Self.info("ASAPTelemetryDeckAppID") }
 
     override init() {
         // A development build (made without a release tag) must not be replaced by the latest release.
-        updater = Self.info("SUPublicEDKey").isEmpty || !Self.info("MPRelease").hasPrefix("yes")
+        updater = Self.info("SUPublicEDKey").isEmpty || !Self.info("ASAPRelease").hasPrefix("yes")
             ? nil : SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         super.init()
     }
 
     private var form: URL? {
         let v = ProcessInfo.processInfo.operatingSystemVersion
-        return Feedback.url(Self.info("MPFeedbackURL"), app: Self.version, macOS: "\(v.majorVersion).\(v.minorVersion)")
+        return Feedback.url(Self.info("ASAPFeedbackURL"), app: Self.version, macOS: "\(v.majorVersion).\(v.minorVersion)")
     }
 
     func addItems(to menu: NSMenu) {
@@ -29,18 +29,18 @@ final class Services: NSObject {
         if form != nil { menu.addItem(withTitle: "Send Feedback…", action: #selector(sendFeedback), keyEquivalent: "").target = self }
     }
 
-    private static let what = "Sends which MacPad features you open, whether the permission is granted, the app and macOS versions, your Mac model, "
-        + "screen size, language, region and time zone, and how often MacPad is used, under a random ID. Never keys, cards, contacts, files or app names."
+    private static let what = "Sends which ASAP features you open, whether the permission is granted, the app and macOS versions, your Mac model, "
+        + "screen size, language, region and time zone, and how often ASAP is used, under a random ID. Never keys, cards, contacts, files or app names."
 
     private var sharing: Bool { UserDefaults.standard.bool(forKey: "usage.share") }
 
-    /// Call once at launch. Asks the first time, and sends nothing without a yes.
-    func start() {
+    /// Call once at launch. Asks the first time, unless the welcome window will, and sends nothing without a yes.
+    func start(ask: Bool) {
         guard !appID.isEmpty else { return }
-        if UserDefaults.standard.object(forKey: "usage.share") == nil {
+        if ask && UserDefaults.standard.object(forKey: "usage.share") == nil {
             let alert = NSAlert()
             alert.messageText = "Share anonymous usage?"
-            alert.informativeText = Self.what + " You can change this in MacPad's Settings."
+            alert.informativeText = Self.what + " You can change this in ASAP's Settings."
             alert.addButton(withTitle: "Don’t Share")
             alert.addButton(withTitle: "Share")
             NSApp.activate(ignoringOtherApps: true)
@@ -65,7 +65,7 @@ final class Services: NSObject {
 
     private func share(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: "usage.share")
-        if on { begin() } else { counting = false; TelemetryDeck.terminate() }
+        if on { if !counting { begin() } } else if counting { counting = false; TelemetryDeck.terminate() }
     }
 
     @objc private func sendFeedback() { if let form { NSWorkspace.shared.open(form) } }

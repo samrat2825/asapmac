@@ -1,5 +1,5 @@
 import XCTest
-@testable import MacPad
+@testable import ASAP
 
 final class LayoutTests: XCTestCase {
     let zones = Layout.zones(buttons: [.previous, .playPause, .next, .screenDraw])
