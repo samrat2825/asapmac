@@ -34,7 +34,7 @@ struct Gesture: Codable, Identifiable {
 
 enum ActionSpec: Codable, Hashable {
     case playPause, next, previous, screenDraw, presenterNotes, miniGames, mirror, musicCards, timer
-    case breathe, speed, contacts, aiLimits, cards, tasks, serverMonitor, pickColor
+    case breathe, speed, contacts, aiLimits, cards, tasks, serverMonitor, pickColor, chat
     case undo, redo, copy, paste, selectAll, screenshot, spotlight, newTab, closeTab, lockScreen, missionControl
     case snippet(UUID)
     case shutDown
@@ -57,6 +57,7 @@ enum ActionSpec: Codable, Hashable {
         case .pickColor: "Color Picker"
         case .contacts: "Favorites"
         case .tasks: "My Tasks"
+        case .chat: "AI Chat"
         case .cards: "Cards"
         case .aiLimits: "AI Limits"
         case .undo: "Undo"; case .redo: "Redo"; case .copy: "Copy"; case .paste: "Paste"; case .selectAll: "Select All"
@@ -97,6 +98,7 @@ enum ActionSpec: Codable, Hashable {
         case .pickColor: "eyedropper"
         case .contacts: "person.2.fill"
         case .tasks: "checklist"
+        case .chat: "bubble.left.and.bubble.right"
         case .cards: "creditcard.fill"
         case .aiLimits: "sparkles"
         case .undo: "arrow.uturn.backward"; case .redo: "arrow.uturn.forward"; case .copy: "doc.on.doc"; case .paste: "doc.on.clipboard"
@@ -110,7 +112,7 @@ enum ActionSpec: Codable, Hashable {
 
     /// Every action a button or gesture can be given, snippets and running apps included.
     static func palette() -> [ActionSpec] {
-        let fixed: [ActionSpec] = [.playPause, .next, .previous, .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .pickColor, .undo, .redo, .copy, .paste, .selectAll, .screenshot, .spotlight, .newTab, .closeTab, .lockScreen, .missionControl, .shutDown]
+        let fixed: [ActionSpec] = [.playPause, .next, .previous, .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .pickColor, .chat, .undo, .redo, .copy, .paste, .selectAll, .screenshot, .spotlight, .newTab, .closeTab, .lockScreen, .missionControl, .shutDown]
         let snippets = Store.shared.config.snippets.map { ActionSpec.snippet($0.id) }
         let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier).sorted().map { ActionSpec.openApp($0) }
         let folders = Store.shared.config.gestures.map(\.action)

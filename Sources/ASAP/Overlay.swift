@@ -23,7 +23,7 @@ import SwiftUI
     var shown = false         // the pad is on screen, so the mascot may move
     var turning = false                  // the pad is mid-flip
     var busy: Bool { turning || game != nil || screen != nil }
-    var formUp: Bool { switch screen { case .cardForm, .contactForm, .taskForm, .notesForm: true; default: false } }
+    var formUp: Bool { switch screen { case .cardForm, .contactForm, .taskForm, .notesForm, .chat: true; default: false } }
     var flip = 0.0            // degrees the pad is turned, for going between the cards and the form on their back
     // What a click or drag with the pointer does. Set by the Controller.
     @ObservationIgnored var press: (ActionSpec) -> Void = { _ in }
@@ -40,7 +40,7 @@ import SwiftUI
     @ObservationIgnored var editCard: (PaymentCard?) -> Void = { _ in }   // nil adds one
 }
 
-enum PadScreen: Equatable { case breathing(since: Date), contacts, cards, cardForm(PaymentCard?), contactForm, notes, notesForm, tasks, taskForm }
+enum PadScreen: Equatable { case breathing(since: Date), contacts, cards, cardForm(PaymentCard?), contactForm, notes, notesForm, tasks, taskForm, chat }
 
 /// The pad as drawn in Figma, at `Layout.size`: the shelf of features above the outlined trackpad area.
 struct PadView: View {
@@ -76,7 +76,7 @@ struct PadView: View {
                     ScreenWindow(state: state, accessory: {
                         Button { state.editCard(nil) } label: { Pill { Text("Add Cards").font(.system(size: 13, weight: .bold)) } }.buttonStyle(.plain)
                     }) { CardsView { state.editCard($0) } }
-                case .cardForm, .contactForm, .taskForm, .notesForm:
+                case .cardForm, .contactForm, .taskForm, .notesForm, .chat:
                     EmptyView()   // drawn by the window, unscaled
                 }
             } else {
@@ -284,7 +284,9 @@ private struct PadWindowView: View {
                 .padding(.top, Overlay.headroom)
                 .scaleEffect(s)
                 .frame(width: width, height: height)
-            if state.screen == .taskForm {
+            if state.screen == .chat {
+                ChatView(k: s) { state.closeScreen() }
+            } else if state.screen == .taskForm {
                 TasksView(k: s, adding: true) { state.closeForm() }   // the same size as the list it came from
             } else if state.screen == .notesForm {
                 NotesView(k: s, adding: true) { state.closeForm() }

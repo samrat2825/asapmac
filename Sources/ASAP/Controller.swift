@@ -348,6 +348,7 @@ final class Controller {
         case .breathe: openScreen(); flip(to: .breathing(since: Date()))
         case .contacts: openScreen(); Favorites.shared.selected = Favorites.shared.people.count / 2; flip(to: .contacts)
         case .tasks: openScreen(); flip(to: .tasks)
+        case .chat: openScreen(); flip(to: .chat)
         case .presenterNotes:
             if state.screen == .notes { turnBack(); break }
             openScreen()
@@ -399,13 +400,13 @@ final class Controller {
     /// One built-in feature at a time: opening one closes the rest. A running timer keeps counting.
     private func closeOthers(than action: ActionSpec) {
         switch action {
-        case .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .pickColor, .widget: break
+        case .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .chat, .serverMonitor, .pickColor, .widget: break
         default: return
         }
         dropMusicGesture()
         if action != .timer { closeTimerMenu() }
         if action != .screenDraw { setDrawing(false) }
-        if ![.miniGames, .breathe, .contacts, .cards, .presenterNotes, .tasks].contains(action) { closeScreen() }   // those replace it in `openScreen`
+        if ![.miniGames, .breathe, .contacts, .cards, .presenterNotes, .tasks, .chat].contains(action) { closeScreen() }   // those replace it in `openScreen`
         if action != .mirror { mirror.close() }
         if action != .musicCards { music.close() }
         if action != .speed { speed.close() }
