@@ -107,7 +107,7 @@ import SwiftUI
         }
         let room = size(.open)
         panel?.setFrame(NSRect(x: top.x - room.width / 2, y: top.y - room.height, width: room.width, height: room.height), display: true)
-        panel?.orderFrontRegardless()
+        panel?.presentMacPadPanel()
         DispatchQueue.main.async { [weak self] in self?.settle() }   // after the closed shape is on screen, so it grows
     }
 
@@ -120,7 +120,7 @@ import SwiftUI
         panel?.ignoresMouseEvents = new != .open   // nothing to click otherwise: the menu bar beneath keeps working
         guard new != island else { return }
         let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        withAnimation(still ? nil : .spring(duration: 0.4, bounce: 0.25)) { island = new }
+        withAnimation(still ? nil : .spring(duration: 0.36, bounce: 0.08)) { island = new }
     }
 
     private func step() {

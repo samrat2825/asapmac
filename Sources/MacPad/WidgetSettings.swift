@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Settings → Widgets: make one from a link or a curl command, without writing anything.
 struct WidgetsTab: View {
+    let controller: Controller
     @State private var files: [String] = []
     @State private var selected: String?
     @State private var editing: Editing?
@@ -14,6 +15,8 @@ struct WidgetsTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            ColorWidgetRow(controller: controller)
+            Divider().padding(.vertical, 6)
             Text("Your own numbers and graphs, on the shelf after the built-in buttons.").foregroundStyle(.secondary)
             List(files, id: \.self, selection: $selected) { file in
                 HStack {

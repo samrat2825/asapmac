@@ -122,6 +122,7 @@ import SwiftUI
 }
 
 struct SpeedView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var model: SpeedTest
     private static let red = Color(red: 1, green: 0.35, blue: 0.37), orange = Color(red: 1, green: 0.48, blue: 0.28)
     private static let dim = Color.white.opacity(0.58)
@@ -165,7 +166,7 @@ struct SpeedView: View {
 
     @ViewBuilder private func speed(_ n: Int) -> some View {
         Text("\(n)").font(.system(size: 60, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
-            .contentTransition(.numericText()).animation(.default, value: n)
+            .contentTransition(.numericText()).animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: n)
         Text("Mbps").font(.system(size: 23, weight: .semibold)).foregroundStyle(Self.dim).fixedSize()
     }
 

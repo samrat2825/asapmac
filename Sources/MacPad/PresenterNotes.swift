@@ -44,7 +44,7 @@ struct NotesView: View {
                     .padding(.vertical, 8 * k)
                 }
                 .onChange(of: cards.count) { old, new in
-                    if new > old { withAnimation(still ? nil : .default) { scroll.scrollTo(new - 1) } }
+                    if new > old { withAnimation(still ? nil : .smooth(duration: 0.26)) { scroll.scrollTo(new - 1) } }
                 }
             }
         }
@@ -77,7 +77,7 @@ struct NotesView: View {
     /// Return and the Save button: keep what was typed and stay for the next one. With nothing typed, go back to the list.
     private func save() {
         if entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return done() }
-        withAnimation(still ? nil : .easeOut(duration: 0.35)) { text = CueCards.saving(entry, at: editing, in: text) }
+        withAnimation(still ? nil : .smooth(duration: 0.26)) { text = CueCards.saving(entry, at: editing, in: text) }
         entry = ""
         editing = nil
         typing = true
