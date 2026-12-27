@@ -1,14 +1,8 @@
 import SwiftUI
 
 struct Todo: Codable, Identifiable, Equatable {
-    enum Priority: String, Codable, CaseIterable {
-        case high = "High", medium = "Medium", low = "Low"
-        var color: Color { Color(hex: self == .high ? 0xFB5252 : self == .medium ? 0xE09A45 : 0x3CB88C) }
-    }
-
     var id = UUID()
     var title: String
-    var priority: Priority?
     var done = false
 }
 
@@ -27,9 +21,9 @@ struct Todo: Codable, Identifiable, Equatable {
     var done: [Todo] { items.filter(\.done) }
 
     /// New tasks go on top, next to where they were typed. A blank one is ignored.
-    func add(_ title: String, priority: Todo.Priority?) {
+    func add(_ title: String) {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !title.isEmpty { items.insert(Todo(title: title, priority: priority), at: 0) }
+        if !title.isEmpty { items.insert(Todo(title: title), at: 0) }
     }
 
     func toggle(_ id: Todo.ID) {
@@ -46,99 +40,61 @@ struct TasksView: View {
     var done: () -> Void = {}
     var todos = Todos.shared
     @State private var title = ""
-    @State private var priority: Todo.Priority?
     @FocusState private var typing: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        VStack(spacing: 8 * k) {
-            // While adding the card is outside the pad's window frame, so it brings the pills above it along.
+        ListCard(title: "My Tasks", k: k, adding: adding, close: done, save: save) {
+            Text("\(todos.done.count)/\(todos.items.count)").font(.system(size: 20 * k)).foregroundStyle(.gray)
+                .accessibilityLabel("\(todos.done.count) of \(todos.items.count) done")
+        } content: {
             if adding {
-                HStack {
-                    pill("Esc to exit", action: done).keyboardShortcut(.cancelAction).opacity(0.5)
-                    Spacer()
-                    pill("Save", action: save)
-                }
-                .frame(width: 520 * k, height: 26 * k)
+                TextField("Type your task here", text: $title)
+                    .textFieldStyle(.plain).font(.system(size: 20 * k)).focused($typing)
+                    .onSubmit(save)
+                    .frame(height: 62 * k)
+                line
             }
-            card
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(todos.open) { t in
+                            // A new row starts up at the text field and slides down to its place.
+                            row(t).transition(.asymmetric(insertion: .offset(y: -48 * k).combined(with: .opacity), removal: .opacity))
+                        }
+                        if !todos.done.isEmpty {
+                            if !todos.open.isEmpty { line.padding(.vertical, 4 * k) }   // else it doubles the line above
+                            ForEach(todos.done) { row($0) }
+                        }
+                        if todos.items.isEmpty {
+                            Text("Nothing to do yet").font(.system(size: 16 * k)).foregroundStyle(.gray).padding(.top, 40 * k)
+                        }
+                    }
+                    .padding(.vertical, 8 * k)
+                }
+                // Brings the new one into view if the list was scrolled down.
+                .onChange(of: todos.items.first?.id) { _, id in
+                    if adding, let id { withAnimation(still ? nil : .default) { scroll.scrollTo(id) } }
+                }
+            }
         }
         .onAppear { typing = adding }
     }
 
-    private var card: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("My Tasks").font(.system(size: 24 * k, weight: .bold))
-                Spacer()
-                Text("\(todos.done.count)/\(todos.items.count)").font(.system(size: 20 * k)).foregroundStyle(.gray)
-                    .accessibilityLabel("\(todos.done.count) of \(todos.items.count) done")
-            }
-            .frame(height: 58 * k)
-            line
-            if adding {
-                HStack(spacing: 10 * k) {
-                    TextField("Type your task here", text: $title)
-                        .textFieldStyle(.plain).font(.system(size: 20 * k)).focused($typing)
-                        .onSubmit(save)
-                    HStack(spacing: 4 * k) {
-                        ForEach(Todo.Priority.allCases, id: \.self) { p in
-                            Button { priority = priority == p ? nil : p; typing = true } label: { tag(p).opacity(priority == p ? 1 : 0.5) }
-                                .buttonStyle(.plain).accessibilityAddTraits(priority == p ? .isSelected : [])
-                        }
-                    }
-                    .padding(4 * k).background(.white.opacity(0.12), in: Capsule())
-                }
-                .frame(height: 62 * k)
-                line
-            }
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(todos.open) { row($0) }
-                    if !todos.done.isEmpty {
-                        line.padding(.vertical, 4 * k)
-                        ForEach(todos.done) { row($0) }
-                    }
-                    if todos.items.isEmpty {
-                        Text("Nothing to do yet").font(.system(size: 16 * k)).foregroundStyle(.gray).padding(.top, 40 * k)
-                    }
-                }
-                .padding(.vertical, 8 * k)
-            }
-        }
-        .padding(.horizontal, 33 * k).padding(.top, 18 * k).padding(.bottom, 12 * k)
-        .frame(width: Layout.box.width * k, height: Layout.box.height * k)
-        .background(.black, in: RoundedRectangle(cornerRadius: 40 * k, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 40 * k, style: .continuous))
-        .foregroundStyle(.white)
-        .environment(\.colorScheme, .dark)
-    }
+    private var line: some View { ListLine() }
 
-    private var line: some View { Rectangle().fill(.white.opacity(0.25)).frame(height: 1) }
-
-    private func pill(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 13 * k, weight: .bold)).foregroundStyle(.white)
-                .padding(.horizontal, 10 * k).frame(height: 26 * k).background(.black, in: Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// Return and the Save button: keep what was typed, and go back to the list.
+    /// Return and the Save button: keep what was typed and stay for the next one. With nothing typed, go back to the list.
     private func save() {
-        todos.add(title, priority: priority)
-        done()
-    }
-
-    private func tag(_ p: Todo.Priority) -> some View {
-        Text(p.rawValue).font(.system(size: 13 * k, weight: .bold)).padding(.horizontal, 7 * k).padding(.vertical, 2 * k)
-            .background(p.color, in: Capsule())
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return done() }
+        withAnimation(still ? nil : .easeOut(duration: 0.35)) { todos.add(title) }
+        title = ""
+        typing = true
     }
 
     private func row(_ t: Todo) -> some View {
         HStack(spacing: 8 * k) {
-            Text(t.title).font(.system(size: 20 * k, weight: .semibold)).lineLimit(1)
+            Text(t.title).font(.system(size: 20 * k, weight: .semibold)).lineLimit(1).strikethrough(t.done)
                 .foregroundStyle(t.done ? .gray : .white)
-            if let p = t.priority, !t.done { tag(p) }
             Spacer()
             // Only while adding: the list would otherwise grow for ever.
             if adding {
@@ -153,5 +109,58 @@ struct TasksView: View {
             .accessibilityLabel(t.done ? "Mark \(t.title) not done" : "Mark \(t.title) done")
         }
         .frame(height: 48 * k)
+    }
+}
+
+struct ListLine: View {
+    var body: some View { Rectangle().fill(.white.opacity(0.25)).frame(height: 1) }
+}
+
+/// The black card of My Tasks and Presenter Notes: title, rule, then the feature's own rows.
+struct ListCard<Trailing: View, Content: View>: View {
+    let title: String
+    var k: CGFloat = 1
+    var adding = false
+    var close: () -> Void = {}
+    var save: () -> Void = {}
+    @ViewBuilder var trailing: () -> Trailing
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 8 * k) {
+            // While adding the card is outside the pad's window frame, so it brings the pills above it along.
+            if adding {
+                HStack {
+                    pill("Esc to exit", action: close).keyboardShortcut(.cancelAction).opacity(0.5)
+                    Spacer()
+                    pill("Save", action: save)
+                }
+                .frame(width: 520 * k, height: 26 * k)
+            }
+            VStack(spacing: 0) {
+                HStack {
+                    Text(title).font(.system(size: 24 * k, weight: .bold))
+                    Spacer()
+                    trailing()
+                }
+                .frame(height: 58 * k)
+                ListLine()
+                content()
+            }
+            .padding(.horizontal, 33 * k).padding(.top, 18 * k).padding(.bottom, 12 * k)
+            .frame(width: Layout.box.width * k, height: Layout.box.height * k)
+            .background(.black, in: RoundedRectangle(cornerRadius: 40 * k, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 40 * k, style: .continuous))
+            .foregroundStyle(.white)
+            .environment(\.colorScheme, .dark)
+        }
+    }
+
+    private func pill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13 * k, weight: .bold)).foregroundStyle(.white)
+                .padding(.horizontal, 10 * k).frame(height: 26 * k).background(.black, in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }

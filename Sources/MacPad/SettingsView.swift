@@ -46,7 +46,7 @@ struct GeneralTab: View {
                 note("Hold to show the pad. Double-tap to lock it on, double-tap again to release. A locked pad can be clicked and dragged with the pointer.")
             }
             Section("Appearance") {
-                Picker("Mascot", selection: $mascot) { ForEach(Mascot.allCases, id: \.self) { Text($0.title) } }.pickerStyle(.segmented)
+                Picker("Mascot", selection: $mascot) { ForEach(Mascot.allCases, id: \.self) { Text($0.title) } }
                 Picker("Placement", selection: $store.config.placement) { ForEach(Config.Placement.allCases, id: \.self) { Text($0.rawValue.capitalized) } }.pickerStyle(.segmented)
                 percentSlider("Size", $store.config.scale, 0.6...1.6)
                 percentSlider("Opacity", $store.config.opacity, 0.2...1)

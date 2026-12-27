@@ -4,7 +4,7 @@ Hold a key, and your Mac's trackpad becomes a control pad. Let go, and it's a tr
 
 While the key is held (Right ⌘ by default; change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn), a translucent pad appears on screen mirroring your trackpad:
 
-- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, Bolt Run, Presenter Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits and My Tasks, followed by your own [widgets](#widgets). The top fifth of the trackpad. A pixel-art cat lives on it; pick a dog, or none, under Settings → General → Mascot. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw, three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
+- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, Bolt Run, Presenter Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits and My Tasks, followed by your own [widgets](#widgets). The top fifth of the trackpad. A pixel-art cat lives on it; pick a dog, fox, rabbit, panda, frog, duck, penguin or none, under Settings → General → Mascot. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw, three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
 
 A feature that takes the pad's place (Bolt Run, Breathing, Presenter Notes, Cards, Favorites, My Tasks) is on the back of it: the pad flips over, and flips back when you close it.
 - **Left edge**: brightness slider. Slide a finger up or down.
@@ -105,7 +105,7 @@ All four are optional, but it needs a `value` or `points`. Without a `value`, th
 
 ## Presenter Notes
 
-Click **Presenter Notes** on the shelf: the pad flips over and stays up, also while you switch to your slides. Choose **Reveal → Edit**, write your cues and put `---` on its own line between cards. Choose **Done** to read. Scroll long cards, change the text size or use Previous and Next. **Close** flips it back; **Esc** is left to the slide show. The pad asks to be left out of screen captures, but don't count on it. The app saves plain text in local preferences. Avoid storing secrets.
+Click **Presenter Notes** on the shelf: the pad flips over and stays up, also while you switch to your slides. Choose **Add Notes**, type a cue and press Return (⌥Return starts a new line); each one is added to the numbered list, where you can also edit or delete it. Scroll the list and change the text size from the card. **Close** flips it back; **Esc** is left to the slide show. The pad asks to be left out of screen captures, but don't count on it. The app saves plain text in local preferences. Avoid storing secrets.
 
 **Sharing a display can show this window.** Share just your slide window or browser tab and check from a second device before revealing anything. Cover hides the contents manually. Reopening starts covered. MacPad cannot detect or prevent capture.
 

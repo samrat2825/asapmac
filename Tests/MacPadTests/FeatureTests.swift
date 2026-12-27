@@ -148,9 +148,9 @@ final class FeatureTests: XCTestCase {
         let store = UserDefaults(suiteName: "MacPadTests.todos")!
         store.removePersistentDomain(forName: "MacPadTests.todos")
         let todos = Todos(store: store)
-        todos.add("  ", priority: .high)
-        todos.add("Laundry", priority: .high)
-        todos.add("Mop", priority: nil)
+        todos.add("  ")
+        todos.add("Laundry")
+        todos.add("Mop")
         XCTAssertEqual(todos.items.map(\.title), ["Mop", "Laundry"])
         todos.toggle(todos.items[0].id)
         XCTAssertEqual(todos.done.map(\.title), ["Mop"])
@@ -160,7 +160,7 @@ final class FeatureTests: XCTestCase {
     }
 
     func testMascotSprites() {
-        for m in [Mascot.cat, .dog] {
+        for m in Mascot.allCases where m != .none {
             for pose: Mascot.Pose in [.sit, .blink, .lie, .swipe, .walk(0), .walk(1), .walk(2), .walk(3)] {
                 let cells = m.pixels(pose).keys
                 XCTAssertFalse(cells.isEmpty)

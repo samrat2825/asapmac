@@ -14,7 +14,7 @@ import SwiftUI
     /// Speeds in Mbps, ping in milliseconds, responsiveness in round trips a minute. nil until reported.
     struct Reading: Equatable { var down: Int?, up: Int?, ping: Int?, responsiveness: Int? }
 
-    static let size = CGSize(width: 258, height: 96), more = 28.0
+    static let size = CGSize(width: 268, height: 107), more = 28.0
 
     private static func panel(expanded: Bool) -> NotchPanel {
         NotchPanel(size: CGSize(width: size.width, height: size.height + (expanded ? more : 0)), drop: 16, fitted: true)
@@ -130,10 +130,12 @@ struct SpeedView: View {
         let width = SpeedTest.size.width, height = SpeedTest.size.height + (model.expanded ? SpeedTest.more : 0)
         let testing = model.result == .testing
         ZStack(alignment: .topLeading) {
-            Image(systemName: "gauge.with.dots.needle.67percent").font(.system(size: 15)).foregroundStyle(Self.red)
-                .position(x: 21, y: 18)
+            Image(systemName: "gauge.open.with.lines.needle.67percent.and.arrowtriangle").font(.system(size: 15)).foregroundStyle(Self.red)
+                .position(x: 26, y: 20)
+            Text("Download Speed").font(.system(size: 13)).foregroundStyle(Self.dim)
+                .frame(width: 180, alignment: .leading).position(x: 39 + 90, y: 20)
             button(model.expanded ? "chevron.up" : "chevron.down", model.expanded ? "Fewer details" : "More details", font: 14, size: 24) { model.toggleDetails() }
-                .position(x: width - 22, y: 18)
+                .position(x: width - 26, y: 20)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 switch model.result {
                 case .testing, .stopped: speed(model.reading.down ?? 0).opacity(0.6)
@@ -142,18 +144,18 @@ struct SpeedView: View {
                 }
             }
             .frame(width: 180, height: 72, alignment: .leading)
-            .position(x: 12 + 90, y: model.expanded ? 62 : 65)
+            .position(x: 14 + 90, y: model.expanded ? 63 : 67)
             button(testing ? "pause" : "arrow.clockwise", testing ? "Stop test" : "Test again", font: 20, size: 48) { testing ? model.pause() : model.run() }
                 .foregroundStyle(testing ? Self.orange : .white)
                 .background(.white.opacity(0.04), in: Circle())
-                .position(x: width - 36, y: model.expanded ? 60 : 64)
+                .position(x: width - 39, y: model.expanded ? 67 : 68)
             if model.expanded {
                 HStack(spacing: 18) {
                     detail("hourglass", "Ping", model.reading.ping, "ms")
                     detail("square.and.arrow.up", "Upload", model.reading.up, "Mbps")
                 }
-                .frame(width: width - 24, alignment: .leading)
-                .position(x: width / 2, y: 107)
+                .frame(width: width - 36, alignment: .leading)
+                .position(x: width / 2, y: 113)
             }
         }
         .foregroundStyle(.white)

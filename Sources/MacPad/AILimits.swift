@@ -14,9 +14,8 @@ import SwiftUI
     @ObservationIgnored private var process: Process?
     @ObservationIgnored private var codex: Process?
     @ObservationIgnored let codexPath = AILimits.findCodex()      // nil: no ChatGPT row
-    @ObservationIgnored private lazy var card = NotchPanel(size: CGSize(width: 455, height: height), drop: 16)
-    var height: CGFloat { codexPath == nil ? 156 : 204 }
-    @ObservationIgnored var onClose: () -> Void = {}
+    @ObservationIgnored private lazy var card = NotchPanel(size: CGSize(width: 455, height: height), drop: 16, fitted: true)
+    var height: CGFloat { codexPath == nil ? 161 : 209 }
 
     func toggle() {
         if open { close(); return }
@@ -34,7 +33,6 @@ import SwiftUI
 
     func contains(_ p: NSPoint) -> Bool { card.contains(p) }
     func setHidden(_ on: Bool) { guard open else { return }; on ? card.hide() : card.show { AILimitsView(model: self) } }
-    func dismiss() { close(); onClose() }
 
     func refresh() {
         stop()
@@ -176,29 +174,37 @@ struct AILimitsView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 14) {
-                Text("Limits").font(.system(size: 15, weight: .bold))
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(red: 0.55, green: 0.27, blue: 0.96)).accessibilityHidden(true)
+                Text("AI Usage Tracker").font(.system(size: 14)).foregroundStyle(.gray)
                 Spacer()
                 button("arrow.triangle.2.circlepath", "Refresh") { model.refresh() }
                     .disabled(model.state == .loading).opacity(model.state == .loading ? 0.3 : 0.7)
-                button("chevron.down", "Close limits") { model.dismiss() }.opacity(0.7)
             }
             .padding(.horizontal, 4).frame(height: 24)
             VStack(spacing: 10) {
-                Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 10) {
-                    GridRow { Text("Remaining"); Text("Session"); Text("Period") }.foregroundStyle(.gray)
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
+                    GridRow {
+                        Text("Remaining").frame(width: Self.nameColumn, alignment: .leading)
+                        Text("Session").frame(width: Self.sessionColumn, alignment: .leading)
+                        Text("Period").frame(width: Self.periodColumn, alignment: .leading)
+                    }
+                    .foregroundStyle(.gray)
                     row("Claude", "com.anthropic.claudefordesktop", model.state)
-                    if model.codexPath != nil { row("ChatGPT", "com.openai.codex", model.chatGPT) }
+                    if model.codexPath != nil {
+                        Rectangle().fill(.white.opacity(0.1)).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                        row("ChatGPT", "com.openai.codex", model.chatGPT)
+                    }
                 }
             }
-            .font(.system(size: 13))
+            .font(.system(size: 14))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .padding(12)
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
         .foregroundStyle(.white)
         .frame(width: 455, height: model.height)
-        .background(.black, in: RoundedRectangle(cornerRadius: 31, style: .continuous))
+        .background(.black, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func row(_ name: String, _ app: String, _ state: AILimits.State) -> some View {
@@ -209,18 +215,34 @@ struct AILimitsView: View {
                 else { Image(systemName: "sparkle").font(.system(size: 22)).frame(width: 38, height: 38) }
                 Text(name).font(.system(size: 18, weight: .bold))
             }
+            .frame(width: Self.nameColumn, alignment: .leading)
             switch state {
-            case .loading: Text("Reading…").foregroundStyle(.gray).gridCellColumns(2)
-            case .failed(let why): Text(why).foregroundStyle(.gray).lineLimit(2).frame(width: 220, alignment: .leading).gridCellColumns(2)
+            case .loading:
+                skeleton(Self.sessionColumn).accessibilityLabel("Reading \(name)’s limits")
+                skeleton(Self.periodColumn).accessibilityHidden(true)
+            case .failed(let why): Text(why).foregroundStyle(.gray).lineLimit(2).frame(width: Self.sessionColumn + Self.periodColumn + 14, alignment: .leading).gridCellColumns(2)
             case .loaded(let limits):
-                cell(limits.session, "session", format: "HH:mm")
-                cell(limits.week, "period", format: "EEE HH:mm")
+                cell(limits.session, "session", format: "HH:mm", width: Self.sessionColumn)
+                cell(limits.week, "period", format: "EEE HH:mm", width: Self.periodColumn)
             }
         }
         .frame(height: 38)
     }
 
-    @ViewBuilder private func cell(_ window: AILimits.Window?, _ name: String, format: String) -> some View {
+    /// The columns keep these widths whatever is in them, so nothing moves as each row's numbers arrive.
+    private static let nameColumn: CGFloat = 128, sessionColumn: CGFloat = 108, periodColumn: CGFloat = 131
+
+    /// A ring and a reset time still to come, the size of the real ones.
+    private func skeleton(_ width: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            Circle().stroke(.white.opacity(0.1), lineWidth: 3).frame(width: 38, height: 38)
+            Capsule().fill(.white.opacity(0.1)).frame(width: 56, height: 10)
+        }
+        .frame(width: width, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+    }
+
+    @ViewBuilder private func cell(_ window: AILimits.Window?, _ name: String, format: String, width: CGFloat) -> some View {
         if let window {
             HStack(spacing: 8) {
                 ZStack {
@@ -228,18 +250,22 @@ struct AILimitsView: View {
                     Circle().trim(from: 0, to: Double(window.left) / 100).stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
                     Text("\(window.left)").font(.system(size: 12, weight: .bold)).monospacedDigit()
                 }
-                .frame(width: 34, height: 34)
+                .frame(width: 38, height: 38)
                 if let resets = window.resets {
                     // A weekday says nothing about a day more than a week off.
-                    Label(Self.time(resets, resets.timeIntervalSinceNow > 7 * 86400 ? "d MMM" : format), systemImage: "arrow.clockwise")
-                        .labelStyle(.titleAndIcon).foregroundStyle(.gray)
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.clockwise").font(.system(size: 11))
+                        Text(Self.time(resets, resets.timeIntervalSinceNow > 7 * 86400 ? "d MMM" : format))
+                    }
+                    .foregroundStyle(.gray)
                 }
             }
             .fixedSize()
+            .frame(width: width, alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(window.left) percent of the \(name) left")
         } else {
-            Text("–").foregroundStyle(.gray)
+            Text("–").foregroundStyle(.gray).frame(width: width, alignment: .leading)
         }
     }
 
@@ -252,7 +278,7 @@ struct AILimitsView: View {
 
     private func button(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .semibold)).frame(width: 22, height: 22).contentShape(Rectangle())
+            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).frame(width: 22, height: 22).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

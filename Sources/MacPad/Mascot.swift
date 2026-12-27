@@ -4,12 +4,23 @@ import SwiftUI
 /// A pixel-art pet living on the shelf: it sits, strolls, naps, comes over to the pointer, and answers clicks:
 /// once it speaks, twice it swipes a paw, three times it runs a lap of the shelf.
 enum Mascot: String, CaseIterable {
-    case cat, dog, none
+    case cat, dog, fox, rabbit, panda, frog, duck, penguin, none
 
     var title: String { rawValue.capitalized }
 
     /// What a single click gets out of it.
-    var voice: (words: String, pitch: Float) { self == .dog ? ("Woof woof!", 1.6) : ("Meow!", 1.9) }
+    var voice: (words: String, pitch: Float) {
+        switch self {
+        case .dog: ("Woof woof!", 1.6)
+        case .fox: ("Yip yip!", 1.7)
+        case .rabbit: ("Squeak!", 2.0)
+        case .panda: ("Hmm!", 0.7)
+        case .frog: ("Ribbit!", 0.8)
+        case .duck: ("Quack!", 1.4)
+        case .penguin: ("Honk!", 1.1)
+        case .cat, .none: ("Meow!", 1.9)
+        }
+    }
 
     static let cell = 3.0                       // one sprite pixel, in `Layout.size`'s points
     static let columns = 22, rows = 16          // every pose, drawn facing right
@@ -19,24 +30,36 @@ enum Mascot: String, CaseIterable {
 
     struct Cell: Hashable { let x: Int, y: Int }
 
-    /// The coloured pixels of a pose, without the outline. F fur, S shade, L light, D ears, E eyes and nose, N pink, C collar.
+    /// The coloured pixels of a pose, without the outline. F fur, S shade, L light, D dark parts, E eyes (and the dog's nose), N pink or orange, C collar, K black.
     func pixels(_ pose: Pose) -> [Cell: Character] {
         guard self != .none else { return [:] }
-        let dog = self == .dog
-        var grid: [String]
-        switch pose {
-        case .sit, .blink, .swipe: grid = dog ? Self.dogSit : Self.catSit
-        case .walk: grid = dog ? Self.dogStand : Self.catStand
-        case .lie: grid = dog ? Self.dogLie : Self.catLie
+        let art: (sit: [String], stand: [String], lie: [String]) = switch self {
+        case .cat, .none: (Self.catSit, Self.catStand, Self.catLie)
+        case .dog: (Self.dogSit, Self.dogStand, Self.dogLie)
+        case .fox: (Self.foxSit, Self.foxStand, Self.foxLie)
+        case .rabbit: (Self.rabbitSit, Self.rabbitStand, Self.rabbitLie)
+        case .panda: (Self.pandaSit, Self.pandaStand, Self.pandaLie)
+        case .frog: (Self.frogSit, Self.frogStand, Self.frogLie)
+        case .duck: (Self.duckSit, Self.duckStand, Self.duckLie)
+        case .penguin: (Self.penguinSit, Self.penguinStand, Self.penguinLie)
+        }
+        let grid: [String] = switch pose {
+        case .sit, .blink, .swipe: art.sit
+        case .walk: art.stand
+        case .lie: art.lie
         }
         var out: [Cell: Character] = [:]
         for (y, row) in grid.enumerated() {
-            for (x, c) in row.enumerated() where c != "." { out[Cell(x: x, y: y)] = pose == .blink && c == "E" && y < 5 + (dog ? 0 : 1) ? "S" : c }
+            for (x, c) in row.enumerated() where c != "." { out[Cell(x: x, y: y)] = pose == .blink && c == "E" && (self != .dog || y < 5) ? "S" : c }
         }
         if pose == .swipe { for x in 18...21 { out[Cell(x: x, y: 10)] = "F"; out[Cell(x: x, y: 11)] = "L" } }
         if case .walk(let frame) = pose {
             // Far legs first, so the near ones cover them.
-            for (hip, phase, colour) in [(6, 2, "S"), (16, 0, "S"), (3, 0, "F"), (13, 2, "F")] as [(Int, Int, Character)] {
+            let near: Character = self == .panda ? "D" : self == .duck || self == .penguin ? "N" : "F"
+            let far: Character = near == "F" ? "S" : near == "D" ? "K" : "N"
+            // Birds walk on two.
+            let legs = self == .duck || self == .penguin ? [(12, 2, far), (9, 0, near)] : [(6, 2, far), (16, 0, far), (3, 0, near), (13, 2, near)]
+            for (hip, phase, colour) in legs {
                 let step = Self.foot((frame + phase) % 4)
                 out[Cell(x: hip, y: 13)] = colour; out[Cell(x: hip + 1, y: 13)] = colour
                 for y in 14...(step.lifted ? 14 : 15) {
@@ -51,6 +74,330 @@ enum Mascot: String, CaseIterable {
     /// so it stays put on the shelf.
     static func foot(_ phase: Int) -> (dx: Int, lifted: Bool) { ([1, 0, -1, 0][phase], phase == 3) }
 
+    private static let foxSit = [
+        "......................",
+        "......................",
+        ".............D.....D..",
+        ".............DD...DD..",
+        ".............FFF.FFF..",
+        ".............FFFFFFF..",
+        ".............FFEFFEFF.",
+        ".............LLFFFFFFK",
+        "..............LLLLLLL.",
+        "...........FFFFFLLL...",
+        ".LL......FFFFFFFLLL...",
+        "LLLF....FFFFFFFFLLFF..",
+        "LFFF...FFFSSSFFFFFFF..",
+        ".FFFF..FFSFFFSFFFSFF..",
+        "..FFFF.FFSFFFSFFFSFF..",
+        "...FFFFFFFFFFDDLLDDLL.",
+    ]
+    private static let foxStand = [
+        "......................",
+        ".............D.....D..",
+        ".LL..........DD...DD..",
+        "LLLF.........FFF.FFF..",
+        "LFFF.........FFFFFFF..",
+        ".FFF.........FFEFFEFF.",
+        "..FF.........LLFFFFFFK",
+        "...F..........LLLLLLL.",
+        "....FFFFFFFFFFFFLLL...",
+        "..FFFSFFSFFFFFFFLLFF..",
+        "..FFFSFFSFFFFFFFLFF...",
+        "..FFFFFFFFFFFFFFFFF...",
+        "...FFFFFFFFFFFFFFF....",
+        "......................",
+        "......................",
+        "......................",
+    ]
+    private static let foxLie = [
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        ".............D.....D..",
+        ".............DD...DD..",
+        ".......FFFFFFFFFFFFF..",
+        ".....FFFFFFFFFFSSFFSS.",
+        "....FFFSFFSFFFLLFFFFFK",
+        "...FFFFSFFSFFFLLLLLL..",
+        "LLFFFFFFFFFFFFFFFFF...",
+        "LLLFSSSSSSSSFFDDFFDD..",
+    ]
+    private static let rabbitSit = [
+        "..............FF..FF..",
+        "..............FN..FN..",
+        "..............FN..FN..",
+        "..............FN..FN..",
+        "..............FFFFFF..",
+        ".............FFFFFFFF.",
+        ".............FFFFEFFF.",
+        ".............FFFFFFFFN",
+        ".............FFFFFFLL.",
+        "..............FFFFFF..",
+        "...........FFFFFLLLF..",
+        ".........FFFFFFFLLLF..",
+        "........FFFSSSFFLLFF..",
+        ".......FFFSFFFSFFFFF..",
+        ".....LLFFSFFFFFSFFFF..",
+        ".....LLFFFFFFFFLLFLL..",
+    ]
+    private static let rabbitStand = [
+        "......................",
+        "..............FF..FF..",
+        "..............FN..FN..",
+        "..............FN..FN..",
+        "..............FFFFFF..",
+        ".............FFFFFFFF.",
+        ".............FFFFEFFF.",
+        ".............FFFFFFFFN",
+        ".............FFFFFFLL.",
+        ".......FFFFFFFFFFFF...",
+        ".....FFFFFFFFFFFLLF...",
+        "..LLFFFFSSFFFFFFLF....",
+        "..LLFFFSFFSFFFFFF.....",
+        "......................",
+        "......................",
+        "......................",
+    ]
+    private static let rabbitLie = [
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        ".........FFFFFF.......",
+        ".........NNNNNFFFFFF..",
+        ".............FFFFFFFF.",
+        ".............FFFFSSFF.",
+        ".......FFFFFFFFFFFFFFN",
+        ".....FFFSSSFFFFFFFFLL.",
+        "..LLFFSFFFSFFFFFFFF...",
+        "..LLFFFFFFFFFLLFFLL...",
+    ]
+    private static let pandaSit = [
+        "......................",
+        "......................",
+        "............DD.....DD.",
+        "............DDFFFFFDD.",
+        ".............FFFFFFFF.",
+        "............FFDDFFDDF.",
+        "............FFDEFFEDF.",
+        "............FFFFKKFFF.",
+        "............FFFFFFFFF.",
+        "...........DDDDDDDDD..",
+        ".........FFDDDDDFFDD..",
+        "........FFFFDDDFFFDD..",
+        ".......FFFFFFFFFFFDD..",
+        "......FFFFFFFFFFFFDD..",
+        ".....FFDDDDFFFFFFFDD..",
+        ".....FFDDDDDFFFFFDDD..",
+    ]
+    private static let pandaStand = [
+        "......................",
+        "......................",
+        "............DD.....DD.",
+        "............DDFFFFFDD.",
+        ".............FFFFFFFF.",
+        "............FFDDFFDDF.",
+        "............FFDEFFEDF.",
+        "............FFFFKKFFF.",
+        "............FFFFFFFFF.",
+        "....FFFFFDDDDFFFFFF...",
+        "...FFFFFFDDDDFFFFF....",
+        "..FFFFFFFDDDDFFFF.....",
+        "...FFFFFFDDDDFFF......",
+        "......................",
+        "......................",
+        "......................",
+    ]
+    private static let pandaLie = [
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "............DD.....DD.",
+        "............DDFFFFFDD.",
+        ".............FFFFFFFF.",
+        ".......FFFFFFFDDFFDDF.",
+        ".....FFFFDDDFFDSFFSDF.",
+        "...FFFFFFDDDFFFFKKFFF.",
+        "..FFDDDDFDDDFFFFFFFF..",
+        "..FDDDDDDDDDDDFFDDDDD.",
+    ]
+    private static let frogSit = [
+        "......................",
+        "......................",
+        "......................",
+        "..............FFF..FFF",
+        "..............FEF..FEF",
+        ".............FFFFFFFFF",
+        "............FFFFFFFFFF",
+        "............FFKKKKKKKK",
+        "...........FFFLLLLLLL.",
+        ".........FFFFFLLLLLL..",
+        ".......FFFFFFFFLLLL...",
+        ".....FFFSSSFFFFLLFF...",
+        "....FFSFFFSFFFFFFFF...",
+        "...FFSFFFFFSFFF..FF...",
+        "...FSSSSFFFSFFF..FF...",
+        "..SSSSSSSSFFFFFFFFFF..",
+    ]
+    private static let frogStand = [
+        "......................",
+        "......................",
+        "......................",
+        "..............FFF..FFF",
+        "..............FEF..FEF",
+        ".............FFFFFFFFF",
+        "............FFFFFFFFFF",
+        "......FFFFFFFFKKKKKKKK",
+        "....FFFFFFFFFFLLLLLLL.",
+        "...FFSSSFFFFFFFLLLL...",
+        "..FFSFFFSFFFFFFFF.....",
+        "..FSFFFFFSFFFFFF......",
+        "...SSFFFSSFFFFF.......",
+        "......................",
+        "......................",
+        "......................",
+    ]
+    private static let frogLie = [
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "..............FFF..FFF",
+        "..............FSF..FSF",
+        ".............FFFFFFFFF",
+        "........FFFFFFFFFFFFFF",
+        ".....FFFFFFFFFKKKKKKKK",
+        "...FFFSSSFFFFFLLLLLLL.",
+        "..FFSFFFFSFFFFLLLLFF..",
+        "SSSSSSSSSSSFFFFFFFFFF.",
+    ]
+    private static let duckSit = [
+        "......................",
+        "......................",
+        "......................",
+        "...............FFFF...",
+        "..............FFFFFF..",
+        "..............FFFEFF..",
+        "..............FFFFFFNN",
+        "..............FFFFFNNN",
+        "...............FFFF...",
+        "..............FFFF....",
+        ".F.........FFFFFFF....",
+        ".FF.....FFFFFFFFFF....",
+        ".FFFFFFFFSSSSSFFFF....",
+        "..FFFFFFFFSSSSSFFF....",
+        "...FFFFFFFFSSSFFF.....",
+        ".....FFFFFFFFFF.......",
+    ]
+    private static let duckStand = [
+        "......................",
+        "...............FFFF...",
+        "..............FFFFFF..",
+        "..............FFFEFF..",
+        "..............FFFFFFNN",
+        "..............FFFFFNNN",
+        "...............FFFF...",
+        ".F............FFFF....",
+        ".FF........FFFFFFF....",
+        ".FFFFFFFFFFFFFFFFF....",
+        "..FFFFSSSSSSFFFFF.....",
+        "...FFFFSSSSFFFFF......",
+        ".....FFFFFFFFF........",
+        "......................",
+        "......................",
+        "......................",
+    ]
+    private static let duckLie = [
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "...............FFFF...",
+        "..............FFFFFF..",
+        "..............FFFEFF..",
+        "..............FFFFFFNN",
+        "..............FFFFFNNN",
+        "...............FFFF...",
+        ".FF.....FFFFFFFFF.....",
+        ".FFFFFFFSSSSSSFFFF....",
+        "..FFFFFFFSSSSSFFF.....",
+        "....FFFFFFFFFFF.......",
+    ]
+    private static let penguinSit = [
+        "......................",
+        "......................",
+        "..............DDDD....",
+        ".............DDDDDD...",
+        "............DDDLLEL...",
+        "............DDDLLLLNN.",
+        "............DDDLLLL...",
+        "...........DDDDLLLL...",
+        "..........DDDDDLLLLL..",
+        "..........DDSDDLLLLL..",
+        ".........DDSSDDLLLLL..",
+        ".........DDSDDDLLLLL..",
+        ".........DSDDDDLLLLL..",
+        "........DDDDDDDLLLL...",
+        ".......DDDDDDDLLLL....",
+        ".............NNNNNN...",
+    ]
+    private static let penguinStand = [
+        "......................",
+        "......................",
+        "......................",
+        "..............DDDD....",
+        ".............DDDDDD...",
+        "............DDDLLEL...",
+        "............DDDLLLLNN.",
+        "...........DDDDLLLL...",
+        "..........DDDDDLLLLL..",
+        ".........DDSSSDLLLLL..",
+        "........DDSSDDDLLLLL..",
+        ".........DDDDDDLLLL...",
+        "..........DDDDLLLL....",
+        "......................",
+        "......................",
+        "......................",
+    ]
+    private static let penguinLie = [
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        ".............DDDD.....",
+        "............DDDDDDD...",
+        "............DDDLLSL...",
+        ".....DDDDDDDDDDLLLLNN.",
+        "...DDDDSSSSSDDDLLLL...",
+        "..DDDDDDSSSSSDDLLLL...",
+        ".DDDDDDDDDDDLLLLLL....",
+        "NNLLLLLLLLLLLLLNN.....",
+    ]
     private static let catSit = [
         "......................",
         "..............F.....F.",
@@ -161,17 +508,29 @@ enum Mascot: String, CaseIterable {
     ]
 
     func colour(_ c: Character) -> Color {
-        let dog = self == .dog
-        return switch c {
-        case "F": dog ? Color(red: 0.90, green: 0.66, blue: 0.31) : Color(red: 0.98, green: 0.97, blue: 0.94)
-        case "S": dog ? Color(red: 0.72, green: 0.49, blue: 0.20) : Color(red: 0.76, green: 0.74, blue: 0.72)
-        case "L": dog ? Color(red: 0.97, green: 0.85, blue: 0.58) : .white
-        case "D": Color(red: 0.62, green: 0.39, blue: 0.15)
-        case "E": dog ? Color(red: 0.14, green: 0.09, blue: 0.06) : Color(red: 0.20, green: 0.50, blue: 0.85)
-        case "N": Color(red: 0.95, green: 0.50, blue: 0.62)
-        case "C": Color(red: 0.85, green: 0.24, blue: 0.22)
-        default: Color(red: 0.17, green: 0.12, blue: 0.10)     // the outline
+        // Fur, shade, light.
+        let coat: (Int, Int, Int) = switch self {
+        case .cat, .none: (0xFAF7F0, 0xC2BDB8, 0xFFFFFF)
+        case .dog: (0xE6A84F, 0xB87D33, 0xF7D994)
+        case .fox: (0xE8702A, 0xB5501A, 0xFFF4E6)
+        case .rabbit: (0xD9C3AE, 0xAE9580, 0xFFF8F0)
+        case .panda: (0xF7F7F5, 0x9A9A9A, 0xFFFFFF)
+        case .frog: (0x6CC04A, 0x46902F, 0xD9F0A3)
+        case .duck: (0xFFD93B, 0xE0AE1C, 0xFFF0A0)
+        case .penguin: (0x2E3A52, 0x5A6B8C, 0xF5F7FA)
         }
+        let hex = switch c {
+        case "F": coat.0
+        case "S": coat.1
+        case "L": coat.2
+        case "D": self == .panda || self == .fox ? 0x2B2422 : self == .penguin ? 0x2E3A52 : 0x9E6326
+        case "E": self == .cat ? 0x3380D9 : 0x24170F
+        case "N": self == .duck || self == .penguin ? 0xFF8A1F : 0xF2809E
+        case "C": 0xD93D38
+        case "K": 0x17110F
+        default: 0x2B1F1A     // the outline
+        }
+        return Color(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
     }
 
     /// Draws a pose in a `size` area, outlined so it shows up on any wallpaper.

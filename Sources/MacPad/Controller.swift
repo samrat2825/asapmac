@@ -70,7 +70,7 @@ final class Controller {
             // Nor is that app coming back a switch: it does when the Touch ID prompt closes.
             let back = self?.state.screen == .cards && (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier == self?.cardsOver
             // Presenter notes are read over other apps, so they stay too.
-            if !back && self?.state.unscaled != true && !CardStore.shared.authenticating { self?.closeScreen() }
+            if !back && self?.state.formUp != true && self?.state.screen != .notes && !CardStore.shared.authenticating { self?.closeScreen() }
             self?.refreshZones()
         }
         Store.shared.onChange = { [weak self] in
@@ -80,7 +80,6 @@ final class Controller {
         }
         state.press = { [weak self] a in self?.run(a) }
         mirror.onClick = { [weak self] in self?.mirror.close(); self?.cover() }
-        limits.onClose = { [weak self] in self?.cover() }
         widget.onClose = { [weak self] in self?.cover() }
         timer.onRing = { [weak self] in self?.music.close(); self?.mirror.close(); self?.speed.close(); self?.limits.close(); self?.widget.close(); self?.cover() }
         state.pick = { [weak self] choice in self?.pick(choice) }
@@ -98,27 +97,26 @@ final class Controller {
             self?.setLocked(false)
             self?.hidePad()
         }
-        state.editNotes = { [weak self] on in
-            guard let self, state.screen == .notes else { return }
-            state.notesEditing = on
-            overlay.setTyping(on)
-        }
         state.editCard = { [weak self] card in
             guard let self, state.screen == .cards else { return }
             CardStore.shared.hide()
             flip(to: .cardForm(card))
         }
         // The same card with a text field, so it is swapped in without the flip.
-        state.addTask = { [weak self] in
-            guard let self, state.screen == .tasks else { return }
-            state.screen = .taskForm
+        state.addEntry = { [weak self] in
+            guard let self, state.screen == .tasks || state.screen == .notes else { return }
+            state.screen = state.screen == .tasks ? .taskForm : .notesForm
             overlay.show()
             overlay.setTyping(true)
         }
         state.closeForm = { [weak self] in
             guard let self, state.formUp else { return }
             overlay.setTyping(false)
-            if state.screen == .taskForm { state.screen = .tasks; overlay.show(); return }
+            if state.screen == .taskForm || state.screen == .notesForm {
+                state.screen = state.screen == .taskForm ? .tasks : .notes
+                overlay.show()
+                return
+            }
             cardsOver = NSWorkspace.shared.frontmostApplication?.processIdentifier
             flip(to: state.screen == .contactForm ? .contacts : .cards)
         }
@@ -165,7 +163,7 @@ final class Controller {
         if type == .scrollWheel, scroll(event) { return nil }
         // What coasts on after a swipe on the pad is not for the app underneath.
         if type == .scrollWheel, keyHeld, event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 { return nil }
-        if type == .keyDown, state.typing { return Unmanaged.passUnretained(event) }   // typing: every key is the form's
+        if type == .keyDown, state.formUp { return Unmanaged.passUnretained(event) }   // typing: every key is the form's
         // With ⌘, ⌃ or ⌥ the key is a shortcut (Spotlight, switching Spaces), not the card screen's.
         let plain = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
         if type == .keyDown, state.busy, !CardStore.shared.authenticating {
@@ -275,7 +273,7 @@ final class Controller {
         keyHeld = held
         showTimer?.invalidate()
         if held {
-            if Date().timeIntervalSince(lastKeyDown) < 0.4 && !state.unscaled { setLocked(!locked) }   // not on ⌘V pressed twice
+            if Date().timeIntervalSince(lastKeyDown) < 0.4 && !state.formUp { setLocked(!locked) }   // not on ⌘V pressed twice
             lastKeyDown = Date()
             if locked { return }
             loadWidgets()
@@ -435,7 +433,7 @@ final class Controller {
                 guard turn == self.flips else { return }
                 withAnimation(.easeOut(duration: 0.18)) { self.state.flip = 0 }
                 self.state.turning = false
-                self.overlay.setTyping(self.state.typing)
+                self.overlay.setTyping(self.state.formUp)
                 DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 0 : 0.18)) { if turn == self.flips { landed() } }
             }
         }
@@ -456,7 +454,6 @@ final class Controller {
         gameTimer?.invalidate()
         state.game = nil
         state.screen = nil
-        state.notesEditing = false
         CardStore.shared.hide()
         overlay.setPrivate(false)
     }

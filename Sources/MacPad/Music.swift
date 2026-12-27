@@ -262,17 +262,13 @@ struct MusicView: View {
 
     private func card(_ offset: Int) -> some View {
         let side = Double(offset.signum()), far = Double(abs(offset))
-        // No cover: a tint of its own, golden-ratio spaced by place in the run so neighbours differ and it slides with the card.
-        var hue = (Double(music.reel.position + offset) * 0.618).truncatingRemainder(dividingBy: 1)
-        if hue < 0 { hue += 1 }
         return ZStack {
             if let url = music.reel[offset]?.art, let image = music.covers[url] {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
-                // Muted, two near hues and no icon: reads as a cover, not a gap.
-                LinearGradient(colors: [Color(hue: hue, saturation: 0.25, brightness: 0.48),
-                                        Color(hue: (hue + 0.09).truncatingRemainder(dividingBy: 1), saturation: 0.35, brightness: 0.2)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                // Black with a little white light, and no icon: reads as a cover, not a gap.
+                LinearGradient(colors: [Color(white: 0.17), Color(white: 0.05)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.14)))
             }
         }
         .frame(width: 154, height: 154)

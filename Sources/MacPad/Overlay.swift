@@ -22,12 +22,8 @@ import SwiftUI
     var shelfScroll = 0.0     // how far the shelf is scrolled, in `Layout.size` points
     var shown = false         // the pad is on screen, so the mascot may move
     var turning = false                  // the pad is mid-flip
-    var notesEditing = false
     var busy: Bool { turning || game != nil || screen != nil }
-    var formUp: Bool { switch screen { case .cardForm, .contactForm, .taskForm: true; default: false } }
-    var typing: Bool { formUp || notesEditing }
-    /// Screens on the back of the pad that are drawn by the window, at their size on screen.
-    var unscaled: Bool { formUp || screen == .notes }
+    var formUp: Bool { switch screen { case .cardForm, .contactForm, .taskForm, .notesForm: true; default: false } }
     var flip = 0.0            // degrees the pad is turned, for going between the cards and the form on their back
     // What a click or drag with the pointer does. Set by the Controller.
     @ObservationIgnored var press: (ActionSpec) -> Void = { _ in }
@@ -38,14 +34,13 @@ import SwiftUI
     @ObservationIgnored var closeScreen: () -> Void = {}
     @ObservationIgnored var addFavorite: () -> Void = {}
     @ObservationIgnored var closeForm: () -> Void = {}
-    @ObservationIgnored var addTask: () -> Void = {}
+    @ObservationIgnored var addEntry: () -> Void = {}   // a task or a presenter note
     @ObservationIgnored var pointer: () -> CGPoint? = { nil }   // the mouse pointer in `Layout.size`'s points
     @ObservationIgnored var reached: () -> Void = {}             // a call or a message was started
-    @ObservationIgnored var editNotes: (Bool) -> Void = { _ in }
     @ObservationIgnored var editCard: (PaymentCard?) -> Void = { _ in }   // nil adds one
 }
 
-enum PadScreen: Equatable { case breathing(since: Date), contacts, cards, cardForm(PaymentCard?), contactForm, notes, tasks, taskForm }
+enum PadScreen: Equatable { case breathing(since: Date), contacts, cards, cardForm(PaymentCard?), contactForm, notes, notesForm, tasks, taskForm }
 
 /// The pad as drawn in Figma, at `Layout.size`: the shelf of features above the outlined trackpad area.
 struct PadView: View {
@@ -70,13 +65,18 @@ struct PadView: View {
                     }) { FavoritesView(reached: { state.reached() }) }
                 case .tasks:
                     ScreenWindow(state: state, accessory: {
-                        Button { state.addTask() } label: { Pill { Text("Add Tasks").font(.system(size: 13, weight: .bold)) } }.buttonStyle(.plain)
+                        Button { state.addEntry() } label: { Pill { Text("Add Tasks").font(.system(size: 13, weight: .bold)) } }.buttonStyle(.plain)
                     }) { TasksView() }
+                case .notes:
+                    // Esc is left to the slide show, so the exit does not offer it.
+                    ScreenWindow(state: state, exit: "Close", accessory: {
+                        Button { state.addEntry() } label: { Pill { Text("Add Notes").font(.system(size: 13, weight: .bold)) } }.buttonStyle(.plain)
+                    }) { NotesView() }
                 case .cards:
                     ScreenWindow(state: state, accessory: {
                         Button { state.editCard(nil) } label: { Pill { Text("Add Cards").font(.system(size: 13, weight: .bold)) } }.buttonStyle(.plain)
                     }) { CardsView { state.editCard($0) } }
-                case .cardForm, .contactForm, .taskForm, .notes:
+                case .cardForm, .contactForm, .taskForm, .notesForm:
                     EmptyView()   // drawn by the window, unscaled
                 }
             } else {
@@ -141,6 +141,7 @@ struct PadView: View {
 /// A feature takes the pad's place: its window where the pad was, its exit above it.
 private struct ScreenWindow<Accessory: View, Content: View>: View {
     var state: PadState
+    var exit = "Esc to exit"
     @ViewBuilder var accessory: () -> Accessory
     @ViewBuilder var content: () -> Content
 
@@ -148,7 +149,7 @@ private struct ScreenWindow<Accessory: View, Content: View>: View {
         let box = Layout.box
         ZStack(alignment: .topLeading) {
             HStack {
-                Button { state.closeScreen() } label: { Pill { Text("Esc to exit").font(.system(size: 13)) }.opacity(0.5) }
+                Button { state.closeScreen() } label: { Pill { Text(exit).font(.system(size: 13)) }.opacity(0.5) }
                     .buttonStyle(.plain).accessibilityLabel("Close")
                 Spacer()
                 accessory()
@@ -284,7 +285,9 @@ private struct PadWindowView: View {
                 .frame(width: width, height: height)
             if state.screen == .taskForm {
                 TasksView(k: s, adding: true) { state.closeForm() }   // the same size as the list it came from
-            } else if state.unscaled {
+            } else if state.screen == .notesForm {
+                NotesView(k: s, adding: true) { state.closeForm() }
+            } else if state.formUp {
                 back.frame(width: max(Layout.box.width * s, 440), height: max(Layout.box.height * s, 300))
             }
         }
@@ -296,7 +299,6 @@ private struct PadWindowView: View {
         switch state.screen {
         case .cardForm(let card): CardForm(editing: card) { state.closeForm() }
         case .contactForm: ContactForm { state.closeForm() }
-        case .notes: NotesBack(editing: { state.editNotes($0) }) { state.closeScreen() }
         default: EmptyView()
         }
     }
@@ -375,7 +377,7 @@ final class Overlay {
         let wide = Layout.size.width + 2 * Self.margin
         var s: Double = c.scale * Layout.zoom
         if let f = screen { s = min(s, Double(f.width) / wide, (Double(f.height) - 16) / (Double(Layout.size.height) + Self.headroom)) }
-        if state.unscaled { s = max(s, 0.6) }   // the back has a smallest size
+        if state.formUp { s = max(s, 0.6) }   // the back has a smallest size
         state.scale = s
         panel.setContentSize(NSSize(width: wide * s, height: (Layout.size.height + Self.headroom) * s))
         if let f = screen {
