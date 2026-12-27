@@ -15,6 +15,7 @@ final class Controller {
     private let mirror = Mirror()
     private let timer = TimerModel()
     private let speed = SpeedTest()
+    private let servers = ServerMonitor()
     private let limits = AILimits()
     private let widget = WidgetCard()
     var onRun: ((ActionSpec) -> Void)?
@@ -80,9 +81,10 @@ final class Controller {
         }
         state.press = { [weak self] a in self?.run(a) }
         mirror.onClick = { [weak self] in self?.mirror.close(); self?.cover() }
+        servers.onClose = { [weak self] in self?.cover() }
         limits.onClose = { [weak self] in self?.cover() }
         widget.onClose = { [weak self] in self?.cover() }
-        timer.onRing = { [weak self] in self?.music.close(); self?.mirror.close(); self?.speed.close(); self?.limits.close(); self?.widget.close(); self?.cover() }
+        timer.onRing = { [weak self] in self?.music.close(); self?.mirror.close(); self?.speed.close(); self?.servers.close(); self?.limits.close(); self?.widget.close(); self?.cover() }
         state.pick = { [weak self] choice in self?.pick(choice) }
         state.minutes = UserDefaults.standard.object(forKey: "timer.minutes") as? Int ?? 30
         state.jump = { [weak self] in self?.state.game?.jump() }
@@ -184,8 +186,8 @@ final class Controller {
         }
         // Esc also shuts the mirror and the other cards under the notch. ⌘ is down when it is the held key.
         if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 53, plain || keyHeld,
-           mirror.open || speed.open || limits.open || music.open || widget.open {
-            mirror.close(); speed.close(); limits.close(); music.close(); widget.close()
+           mirror.open || speed.open || servers.open || limits.open || music.open || widget.open {
+            mirror.close(); speed.close(); servers.close(); limits.close(); music.close(); widget.close()
             cover()
             return nil
         }
@@ -292,10 +294,12 @@ final class Controller {
         let was = state.shown
         overlay.show()
         guard !was, music.sounding, music.running, !music.open, !state.busy, !screenLocked,   // not when a screen is opening
-              !mirror.open, !speed.open, !limits.open, !widget.open else { return }
+              !mirror.open, !speed.open, !servers.open, !limits.open, !widget.open else { return }
         music.toggle()
         cover()
     }
+
+    func serverSettingsChanged() { servers.close(); cover() }
 
     func setLocked(_ on: Bool) {
         locked = on
@@ -329,6 +333,7 @@ final class Controller {
         case .screenDraw: setDrawing(!drawing)
         case .mirror: mirror.toggle(); cover()
         case .speed: speed.toggle(); cover()
+        case .serverMonitor: servers.toggle(); cover()
         case .aiLimits: limits.toggle(); cover()
         case .widget(let file): widget.toggle(file); cover()
         case .breathe: openScreen(); flip(to: .breathing(since: Date()))
@@ -360,6 +365,7 @@ final class Controller {
             music.setHidden(true)
             mirror.setHidden(true)
             speed.setHidden(true)
+            servers.setHidden(true)
             limits.setHidden(true)
             widget.setHidden(true)
             timer.setCovered(tucked: true, hidden: true)
@@ -367,7 +373,7 @@ final class Controller {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
                 if self?.padActive == true { self?.overlay.show() }
                 self?.capturing = false
-                self?.music.setHidden(false); self?.mirror.setHidden(false); self?.speed.setHidden(false); self?.limits.setHidden(false); self?.widget.setHidden(false); self?.cover()
+                self?.music.setHidden(false); self?.mirror.setHidden(false); self?.speed.setHidden(false); self?.servers.setHidden(false); self?.limits.setHidden(false); self?.widget.setHidden(false); self?.cover()
             }
         default: Actions.perform(action)
         }
@@ -384,7 +390,7 @@ final class Controller {
     /// One built-in feature at a time: opening one closes the rest. A running timer keeps counting.
     private func closeOthers(than action: ActionSpec) {
         switch action {
-        case .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .widget: break
+        case .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .widget: break
         default: return
         }
         dropMusicGesture()
@@ -394,6 +400,7 @@ final class Controller {
         if action != .mirror { mirror.close() }
         if action != .musicCards { music.close() }
         if action != .speed { speed.close() }
+        if action != .serverMonitor { servers.close() }
         if action != .aiLimits { limits.close() }
         if !action.isWidget { widget.close() }
         cover()
@@ -474,7 +481,7 @@ final class Controller {
     }
 
     /// The music cards, the mirror, the speed test, the AI limits and widgets sit where the timer opens out, so it stays small.
-    private func cover() { timer.setCovered(tucked: music.open || mirror.open || speed.open || limits.open || widget.open, hidden: capturing) }
+    private func cover() { timer.setCovered(tucked: music.open || mirror.open || speed.open || servers.open || limits.open || widget.open, hidden: capturing) }
 
     private func pick(_ choice: TimerChoice) {
         switch choice {
@@ -599,7 +606,7 @@ final class Controller {
         if down.count > 1 { pointerFingers.removeAll() }   // two fingers: a page swipe
         else if let t = down.first, locked, !keyHeld, active[t.id] == nil {
             let m = NSEvent.mouseLocation   // on the pad or on one of the cards, which are windows of their own
-            if overlay.contains(m) || music.contains(m) || mirror.contains(m) || timer.contains(m) || speed.contains(m) || limits.contains(m) || widget.contains(m) { pointerFingers.insert(t.id) }
+            if overlay.contains(m) || music.contains(m) || mirror.contains(m) || timer.contains(m) || speed.contains(m) || servers.contains(m) || limits.contains(m) || widget.contains(m) { pointerFingers.insert(t.id) }
         }
         down.removeAll { pointerFingers.contains($0.id) }
         // Locked pad, pointer on the shelf: these fingers are scrolling it, not working the pad underneath.

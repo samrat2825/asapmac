@@ -15,6 +15,7 @@ struct SettingsView: View {
             GesturesTab(store: store, controller: controller).tabItem { Text("Gestures") }.tag(2)
             SnippetsTab(store: store).tabItem { Text("Snippets") }.tag(3)
             WidgetsTab().tabItem { Text("Widgets") }.tag(5)
+            ServerSettings(onChange: { controller.serverSettingsChanged() }).tabItem { Text("Servers") }.tag(6)
         }
         .frame(width: 560, height: 640)
         .padding()

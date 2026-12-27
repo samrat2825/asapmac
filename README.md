@@ -4,7 +4,7 @@ Hold a key, and your Mac's trackpad becomes a control pad. Let go, and it's a tr
 
 While the key is held (Right ⌘ by default; change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn), a translucent pad appears on screen mirroring your trackpad:
 
-- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, Bolt Run, Presenter Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits and My Tasks, followed by your own [widgets](#widgets). The top fifth of the trackpad. A pixel-art cat lives on it; pick a dog, or none, under Settings → General → Mascot. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw, three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
+- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, Bolt Run, Presenter Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits and My Tasks, and Server Monitor, followed by your own [widgets](#widgets). The top fifth of the trackpad. A pixel-art cat lives on it; pick a dog, or none, under Settings → General → Mascot. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw, three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
 
 A feature that takes the pad's place (Bolt Run, Breathing, Presenter Notes, Cards, Favorites, My Tasks) is on the back of it: the pad flips over, and flips back when you close it.
 - **Left edge**: brightness slider. Slide a finger up or down.
@@ -102,6 +102,16 @@ A widget is any executable file (start a script with `#!`) that prints JSON and 
 All four are optional, but it needs a `value` or `points`. Without a `value`, the last point is shown. It has 20 seconds and may print up to 64 KB. If the card shows an error, run the script in Terminal to see why. Start from [examples/widgets](examples/widgets): Bitcoin's price (no setup on macOS 15 or later) and an EC2 instance's CPU (needs the AWS CLI).
 
 **A widget can do anything you can, and MacPad holds a powerful permission. Only add scripts you have read or wrote yourself.**
+
+## Server Monitor
+
+Scroll the shelf to **Server Monitor**. In **Settings → Servers**, add a named server. Choose SSH or Prometheus API, test the connection, and save it. If you have multiple profiles, use the card's arrows to switch between them. The card refreshes every 5, 15, 30 or 60 seconds while visible. Failed refreshes preserve the last reading with an unavailable warning.
+
+- **SSH:** enter an alias from `~/.ssh/config` or `user@host`. Use port 0 to respect SSH config. First connect in Terminal to verify the host key and ensure non-interactive key or agent authentication works (e.g. `ssh -o BatchMode=yes my-server`). MacPad uses the system SSH client with strict host-key checking and reads Linux CPU counters, memory availability and the root filesystem. No root access, agent installation, or extra listening port is required. An existing SSH control connection can be reused by OpenSSH when configured.
+- **Prometheus API:** enter the base URL (such as `https://prometheus.example.com`), the exact node exporter's `instance` label (often host:9100), optional `job` label, and mount point (default /). The endpoint must serve the Prometheus instant-query API and Linux node exporter metrics. Optionally supply a bearer token; tokens require HTTPS and are saved in macOS Keychain. Do not expose an unauthenticated Prometheus instance publicly.
+- CPU is measured from two one-second-separated counters over SSH and a two-minute rate over Prometheus. Memory uses available RAM, and disk is physical used space of the selected filesystem. The two methods may differ slightly at a given moment.
+
+The first version supports Linux servers (including cloud VMs and home servers); Windows and other operating systems need their own metric collectors. Server data stays local to MacPad except for requests to the configured server. As with other on-screen cards, full-display screen sharing may show the monitor.
 
 ## Presenter Notes
 

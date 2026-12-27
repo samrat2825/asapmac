@@ -34,7 +34,7 @@ enum Layout {
     // shortcut: the built-in tiles are fixed; make it a layout the user edits once someone wants other features there.
     static var widgets: [ActionSpec] = []   // the user's own, after the built-in ones
     static var shelf: [ActionSpec] { builtIn + widgets }
-    static let builtIn: [ActionSpec] = [.timer, .musicCards, .mirror, .miniGames, .presenterNotes, .screenshot, .cards, .breathe, .speed, .contacts, .aiLimits, .tasks]
+    static let builtIn: [ActionSpec] = [.timer, .musicCards, .mirror, .miniGames, .presenterNotes, .screenshot, .cards, .breathe, .speed, .contacts, .aiLimits, .tasks, .serverMonitor]
     // Five and a half tiles across: the cut one says there is more to scroll to.
     static let shelfTile = 98.5, shelfPitch = 107.5
     static var maxShelfScroll: Double { max(Double(shelf.count) * shelfPitch - (shelfPitch - shelfTile) - Double(size.width), 0) }
