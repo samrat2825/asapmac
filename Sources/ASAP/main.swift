@@ -86,19 +86,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return true
     }
 
-    /// The mascot's outline and face as a template image, so it follows the menu bar's colour.
-    private static func menuBarIcon() -> NSImage {
-        let scale = 18 / MascotArt.size.height
-        let image = NSImage(size: NSSize(width: MascotArt.size.width * scale, height: 18), flipped: true) { _ in
+    /// The mascot's head and face, without the legs, as a template image, so it follows the menu bar's colour.
+    static func menuBarIcon() -> NSImage {
+        let box = MascotArt.head.boundingBox.insetBy(dx: -8, dy: -8)   // with the outline
+        let scale = 16 / box.height
+        let image = NSImage(size: NSSize(width: box.width * scale, height: 16), flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.scaleBy(x: scale, y: scale)
-            // Legs first, so the head covers where they join.
-            for part in MascotArt.legs.map(\.foot) + [MascotArt.head] {
-                context.setBlendMode(.normal); context.addPath(MascotArt.rim(part, 16)); context.fillPath()
-                context.setBlendMode(.clear); context.addPath(part); context.fillPath()
-            }
+            context.translateBy(x: -box.minX, y: -box.minY)
+            context.addPath(MascotArt.rim(MascotArt.head, 16)); context.fillPath()
+            context.setBlendMode(.clear); context.addPath(MascotArt.head); context.fillPath()
             context.setBlendMode(.normal)
-            for part in MascotArt.legs.map(\.thigh) + [MascotArt.eyes(closed: false), MascotArt.mouth] { context.addPath(part); context.fillPath() }
+            for part in [MascotArt.eyes(closed: false), MascotArt.mouth] { context.addPath(part); context.fillPath() }
             return true
         }
         image.isTemplate = true
