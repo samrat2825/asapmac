@@ -9,7 +9,7 @@ final class FeatureTests: XCTestCase {
         }
         XCTAssertEqual(title(0, 0.01), "Timer")
         XCTAssertEqual(title(0, 0.99), "Screenshot")   // half in view, and still reachable
-        XCTAssertEqual(title(Layout.maxShelfScroll, 0.99), "AI Limits")
+        XCTAssertEqual(title(Layout.maxShelfScroll, 0.99), Layout.shelf.last?.title)
         for scroll in stride(from: 0, through: Layout.maxShelfScroll, by: 7) {
             for x in stride(from: 0.0, through: 1, by: 0.02) { XCTAssertFalse(title(scroll, x).isEmpty) }
         }
