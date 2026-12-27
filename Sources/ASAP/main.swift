@@ -60,7 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         w.contentView = NSHostingView(rootView: view)
         w.isReleasedWhenClosed = false
         w.delegate = self
-        w.center()
+        // At the left: the pad comes up at the bottom centre and would cover its buttons.
+        w.setContentSize(NSSize(width: 480, height: 540))
+        if let f = NSScreen.main?.visibleFrame { w.setFrameOrigin(NSPoint(x: f.minX + 40, y: f.midY - w.frame.height / 2)) } else { w.center() }
         welcome = w
         showWindow(w)
     }
@@ -73,7 +75,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     /// Closed early with the permission in place: they know their way, so it does not come back. Without it, it does.
     func windowWillClose(_ note: Notification) {
-        if controller.permitted { Onboarding.done() }
+        guard controller.permitted else { return }   // kept, so opening the app again shows it
+        Onboarding.done()
         welcome = nil
     }
 
