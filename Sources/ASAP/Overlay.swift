@@ -267,8 +267,8 @@ struct ZoneView: View {
         // The shelf has no pad behind it: its tiles take the pad's own dark fill, as in Figma.
         .background(shelf ? Color.black.opacity(Store.shared.config.opacity) : .clear, in: shape)
         .foregroundStyle(.white)
-        .scaleEffect(clicked && !still ? 0.93 : 1)
-        .animation(.easeOut(duration: 0.12), value: clicked)
+        .scaleEffect(clicked && !still ? 0.96 : 1)
+        .animation(still ? nil : .smooth(duration: clicked ? 0.09 : 0.16), value: clicked)
     }
 }
 
@@ -387,7 +387,7 @@ final class Overlay {
             if c.placement == .right { x = f.maxX - (wide - Self.margin) * s - 40 }
             panel.setFrameOrigin(NSPoint(x: x, y: f.minY + 16))
         }
-        panel.orderFrontRegardless()
+        panel.presentMacPadPanel()
         if !state.shown { state.shown = true }
     }
 

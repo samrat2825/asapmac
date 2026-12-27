@@ -72,6 +72,7 @@ struct Favorite: Codable, Identifiable, Equatable {
 
 /// Takes the pad's place: the people in a row, the one in the middle reached by the buttons under them.
 struct FavoritesView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var favorites = Favorites.shared
     var reached: () -> Void = {}
     @State private var whatsApp = false
@@ -101,7 +102,7 @@ struct FavoritesView: View {
                             .position(x: width / 2 + CGFloat(away) * 154, y: 191)
                     }
                 }
-                .animation(.snappy, value: mid)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: mid)
                 HStack(spacing: 24) {
                     reach(person, .facetime, "phone.fill", "FaceTime", Color(red: 0.21, green: 0.78, blue: 0.35))
                     reach(person, .message, "message.fill", "Message", Color(red: 0.06, green: 0.42, blue: 0.95))

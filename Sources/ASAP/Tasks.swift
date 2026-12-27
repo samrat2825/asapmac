@@ -74,7 +74,7 @@ struct TasksView: View {
                 }
                 // Brings the new one into view if the list was scrolled down.
                 .onChange(of: todos.items.first?.id) { _, id in
-                    if adding, let id { withAnimation(still ? nil : .default) { scroll.scrollTo(id) } }
+                    if adding, let id { withAnimation(still ? nil : .smooth(duration: 0.26)) { scroll.scrollTo(id) } }
                 }
             }
         }
@@ -86,7 +86,7 @@ struct TasksView: View {
     /// Return and the Save button: keep what was typed and stay for the next one. With nothing typed, go back to the list.
     private func save() {
         if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return done() }
-        withAnimation(still ? nil : .easeOut(duration: 0.35)) { todos.add(title) }
+        withAnimation(still ? nil : .smooth(duration: 0.26)) { todos.add(title) }
         title = ""
         typing = true
     }
