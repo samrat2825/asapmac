@@ -15,6 +15,15 @@ final class FeatureTests: XCTestCase {
         }
     }
 
+    func testChatIsOnTheShelfOnlyWhereTheModelRuns() {
+        let was = Layout.chatAvailable
+        defer { Layout.chatAvailable = was }
+        Layout.chatAvailable = false
+        XCTAssertFalse(Layout.shelf.contains(.chat))
+        Layout.chatAvailable = true
+        XCTAssertTrue(Layout.shelf.contains(.chat))
+    }
+
     func testWelcomeIsForFirstInstallsOnly() {
         let store = UserDefaults(suiteName: "ASAPTests.welcome")!
         func fresh() { store.removePersistentDomain(forName: "ASAPTests.welcome") }

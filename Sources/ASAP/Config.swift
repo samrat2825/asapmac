@@ -117,7 +117,7 @@ enum ActionSpec: Codable, Hashable {
         let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier).sorted().map { ActionSpec.openApp($0) }
         let folders = Store.shared.config.gestures.map(\.action)
             .filter { if case .openFolder = $0 { true } else { false } }
-        return fixed + snippets + apps + Set(folders).sorted { $0.title < $1.title }
+        return fixed.filter { $0 != .chat || Assistant.available } + snippets + apps + Set(folders).sorted { $0.title < $1.title }
     }
 }
 

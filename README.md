@@ -61,6 +61,12 @@ Click **Breathing** on the shelf. A green-to-purple ring takes the pad's place a
 
 Click **Speed Test**. Download and upload are measured together under the notch by macOS's own `networkQuality` (ten seconds at most; a fast line can move well over 200 MB), with the speed updating live. The button stops a test under way and runs it again afterwards. The arrow opens ping and upload speed. **Esc** or clicking **Speed Test** again closes the card.
 
+## AI Chat
+
+Click **AI Chat** on the shelf for a quick question; the answer comes from Apple's on-device model, so it is free and works offline. Nothing is saved: closing the card forgets the chat. It cannot do anything on your Mac. **Esc** closes it.
+
+The tile appears only on Macs with Apple silicon, macOS 26 or later and Apple Intelligence turned on.
+
 ## Cards
 
 Click **Cards** on the shelf, then **Add Cards**: the pad flips over, the details go on the left and the card is drawn on the right. **Esc** flips back. Visa, Mastercard, RuPay and American Express are told from the number; type, bank and network are menus; the colour follows the bank (an approximation, not the bank's card art) unless you pick your own. CVV is optional.

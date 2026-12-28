@@ -317,7 +317,10 @@ final class Controller {
     }
 
     /// The folder is read each time the pad comes up, so a new widget needs no restart.
-    private func loadWidgets() { Layout.widgets = Widgets.list().map { .widget($0) } }
+    private func loadWidgets() {
+        Layout.widgets = Widgets.list().map { .widget($0) }
+        Layout.chatAvailable = Assistant.available
+    }
 
     private func refreshZones() {
         // Fingers point at zones by index: swap the zones only once they are all lifted.

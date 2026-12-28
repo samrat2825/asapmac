@@ -6,12 +6,14 @@ struct ChatView: View {
     var close: () -> Void = {}
     @State private var messages: [Message] = []
     @State private var draft = ""
+    @State private var ask: ((String) -> AsyncThrowingStream<String, Error>)?
+    @State private var answering: Task<Void, Never>?
     @FocusState private var typing: Bool
 
     struct Message: Identifiable {
         let id = UUID()
         let mine: Bool
-        let text: String
+        var text: String
     }
 
     private var question: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -40,6 +42,7 @@ struct ChatView: View {
         .environment(\.colorScheme, .dark)
         .onExitCommand(perform: close)
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { typing = true } }   // once the panel takes keys
+        .onDisappear { answering?.cancel() }
     }
 
     private var empty: some View {
@@ -66,7 +69,7 @@ struct ChatView: View {
             ScrollView {
                 VStack(spacing: 10 * k) {
                     ForEach(messages) { m in
-                        Text(m.text).font(.system(size: 16 * k)).textSelection(.enabled)
+                        Text(markdown(m.text)).font(.system(size: 16 * k)).textSelection(.enabled)
                             .foregroundStyle(m.mine ? .white : .gray)
                             .padding(.horizontal, m.mine ? 12 * k : 0).padding(.vertical, m.mine ? 8 * k : 0)
                             .background(.white.opacity(m.mine ? 0.15 : 0), in: RoundedRectangle(cornerRadius: 14 * k, style: .continuous))
@@ -76,7 +79,7 @@ struct ChatView: View {
                 }
                 .padding(.vertical, 14 * k)
             }
-            .onChange(of: messages.last?.id) { _, id in if let id { scroll.scrollTo(id, anchor: .bottom) } }
+            .onChange(of: messages.last?.text) { if let id = messages.last?.id { scroll.scrollTo(id, anchor: .bottom) } }
         }
         .frame(maxHeight: .infinity)
     }
@@ -90,17 +93,32 @@ struct ChatView: View {
                 Image(systemName: "arrow.up").font(.system(size: 16 * k, weight: .semibold)).foregroundStyle(.blue)
                     .frame(width: 36 * k, height: 36 * k).background(.blue.opacity(0.2), in: Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain).disabled(answering != nil)
             .accessibilityLabel("Send")
         }
         .frame(height: 62 * k)
     }
 
     private func send() {
-        guard !question.isEmpty else { return }
-        // shortcut: no model yet; the reply comes from Apple's on-device model once the tools can build against it.
-        messages += [Message(mine: true, text: question), Message(mine: false, text: "The model isn't connected yet.")]
+        guard !question.isEmpty, answering == nil else { return }   // one question at a time
+        let asked = question, ask = ask ?? Assistant.conversation()
+        self.ask = ask
+        messages += [Message(mine: true, text: asked), Message(mine: false, text: "…")]
+        let reply = messages.count - 1
         draft = ""
         typing = true
+        answering = Task { @MainActor in
+            do {
+                for try await text in ask(asked) { messages[reply].text = text }
+            } catch {
+                messages[reply].text = error.localizedDescription
+            }
+            answering = nil
+        }
+    }
+
+    /// The model writes bold and code in Markdown; anything that does not parse is shown as it came.
+    private func markdown(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
     }
 }

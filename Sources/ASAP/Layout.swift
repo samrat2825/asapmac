@@ -33,7 +33,8 @@ enum Layout {
 
     // shortcut: the built-in tiles are fixed; make it a layout the user edits once someone wants other features there.
     static var widgets: [ActionSpec] = []   // the user's own, after the built-in ones
-    static var shelf: [ActionSpec] { builtIn + widgets }
+    static var chatAvailable = Assistant.available   // asked again each time the pad comes up
+    static var shelf: [ActionSpec] { builtIn.filter { $0 != .chat || chatAvailable } + widgets }
     static let builtIn: [ActionSpec] = [.timer, .musicCards, .mirror, .miniGames, .presenterNotes, .screenshot, .cards, .breathe, .speed, .contacts, .aiLimits, .tasks, .serverMonitor, .pickColor, .chat]
     // Five and a half tiles across: the cut one says there is more to scroll to.
     static let shelfTile = 98.5, shelfPitch = 107.5
