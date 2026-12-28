@@ -27,9 +27,9 @@ enum MascotArt {
     /// The band `width` wide centred on a path's edge.
     static func rim(_ path: CGPath, _ width: CGFloat) -> CGPath { path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 4) }
 
-    /// Everything, bottom layer first. `lift` raises the back and front legs.
-    static func layers(eyesClosed: Bool = false, lift: (back: CGFloat, front: CGFloat) = (0, 0)) -> [(CGPath, CGColor)] {
-        let legs = zip(legs, [lift.back, lift.front]).map { leg, up in
+    /// Everything, bottom layer first. `lift` raises the back and front legs; without `standing` there are none.
+    static func layers(eyesClosed: Bool = false, standing: Bool = true, lift: (back: CGFloat, front: CGFloat) = (0, 0)) -> [(CGPath, CGColor)] {
+        let legs = zip(standing ? legs : [], [lift.back, lift.front]).map { leg, up in
             var raise = CGAffineTransform(translationX: 0, y: -up)
             return (foot: leg.foot.copy(using: &raise)!, thigh: leg.thigh.copy(using: &raise)!)
         }

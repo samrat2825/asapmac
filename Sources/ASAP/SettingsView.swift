@@ -128,7 +128,18 @@ struct GeneralTab: View {
             }
             SettingsSection(title: "Appearance") {
                 SettingsCard {
-                    SettingsRow(title: "Mascot") { Dropdown(name: "Mascot", selection: $mascot, options: Array(Mascot.allCases)) { $0.title } }
+                    SettingsRow(title: "Mascot") {
+                        HStack(spacing: 12) {
+                            if mascot != .none {   // as it looks idle on the pad, at half size
+                                Canvas { context, _ in mascot.draw(.sit, in: context) }
+                                    .frame(width: Mascot.size.width, height: Mascot.size.height)
+                                    .scaleEffect(0.5)
+                                    .frame(width: Mascot.size.width / 2, height: Mascot.size.height / 2)
+                                    .accessibilityHidden(true)
+                            }
+                            Dropdown(name: "Mascot", selection: $mascot, options: Array(Mascot.allCases)) { $0.title }
+                        }
+                    }
                     SettingsDivider()
                     SettingsRow(title: "Placement") {
                         Dropdown(name: "Placement", selection: $store.config.placement, options: Array(Config.Placement.allCases)) { $0.rawValue.capitalized }

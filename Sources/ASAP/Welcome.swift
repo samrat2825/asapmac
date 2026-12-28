@@ -123,7 +123,7 @@ struct WelcomeView: View {
     private var speech: some View {
         let line = Onboarding.line(model.step, tried: model.tried, key: key)
         return HStack(spacing: 10) {
-            Canvas { context, _ in Mascot.asap.draw(.sit, in: context) }
+            Canvas { context, _ in Mascot.asap.draw(.walk(1), in: context) }
                 .frame(width: Mascot.size.width, height: Mascot.size.height).accessibilityHidden(true)
             Text(line).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(.black)
                 .padding(.horizontal, 12).padding(.vertical, 8).background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

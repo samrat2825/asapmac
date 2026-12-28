@@ -548,20 +548,21 @@ enum Mascot: String, CaseIterable {
         for (c, ch) in filled.sorted(by: { ($0.key.y, $0.key.x) < ($1.key.y, $1.key.x) }) { square(c, colour(ch)) }
     }
 
-    /// Stands on the bottom of `size`: it waddles to walk, squashes to lie down and leans in to swipe.
+    /// Stands on the bottom of `size`: it waddles to walk on its legs. Idle, it is only the face.
     private static func drawASAP(_ pose: Pose, in context: GraphicsContext) {
         var context = context
         let scale = size.height / MascotArt.size.height
-        context.translateBy(x: size.width / 2, y: size.height)    // turns and squashes about its feet
+        context.translateBy(x: size.width / 2, y: size.height)    // turns about its feet
         switch pose {
         case .walk(let frame): context.rotate(by: .radians([-0.08, 0, 0.08, 0][frame % 4]))
         case .swipe: context.rotate(by: .radians(0.22))
-        case .lie: context.scaleBy(x: 1.1, y: 0.7)
-        case .sit, .blink: break
+        case .sit, .blink, .lie: break
         }
         context.scaleBy(x: scale, y: scale)
-        context.translateBy(x: -MascotArt.size.width / 2, y: -MascotArt.size.height)
-        for (path, colour) in MascotArt.layers(eyesClosed: pose == .blink || pose == .lie) { context.fill(Path(path), with: .color(Color(cgColor: colour))) }
+        let standing = if case .walk = pose { true } else { false }
+        let drop = standing ? 0 : MascotArt.size.height - MascotArt.head.boundingBox.maxY - 13   // 13: the blue rim
+        context.translateBy(x: -MascotArt.size.width / 2, y: drop - MascotArt.size.height)
+        for (path, colour) in MascotArt.layers(eyesClosed: pose == .blink || pose == .lie, standing: standing) { context.fill(Path(path), with: .color(Color(cgColor: colour))) }
     }
 
     enum Trick: Equatable {
