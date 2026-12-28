@@ -128,7 +128,7 @@ struct GeneralTab: View {
             }
             SettingsSection(title: "Appearance") {
                 SettingsCard {
-                    SettingsRow(title: "Mascot") {
+                    SettingsRow(title: "Pet") {
                         HStack(spacing: 12) {
                             if mascot != .none {   // as it looks idle on the pad, at half size
                                 Canvas { context, _ in mascot.draw(.sit, in: context) }
@@ -137,7 +137,7 @@ struct GeneralTab: View {
                                     .frame(width: Mascot.size.width / 2, height: Mascot.size.height / 2)
                                     .accessibilityHidden(true)
                             }
-                            Dropdown(name: "Mascot", selection: $mascot, options: Array(Mascot.allCases)) { $0.title }
+                            Dropdown(name: "Pet", selection: $mascot, options: Array(Mascot.allCases)) { $0.title }
                         }
                     }
                     SettingsDivider()
@@ -267,13 +267,13 @@ struct HoldKeyRow: View {
     @ViewBuilder private var formRow: some View {
         LabeledContent("Hold keys") {
             Text(shown)
-                .font(.body.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 3)
+                .font(Theme.font(13, .semibold)).padding(.horizontal, 10).padding(.vertical, 3)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             Button(monitor == nil ? "Change…" : "Cancel") { monitor == nil ? record() : stop() }
             if key != .standard { Button("Reset") { key = .standard; stop() }.help("Back to Right ⌘") }
         }
         .onDisappear { stop() }
-        if monitor != nil { Text(hint).font(.caption).foregroundStyle(.secondary) }
+        if monitor != nil { Text(hint).font(Theme.font(10)).foregroundStyle(.secondary) }
     }
 
     private func record() {

@@ -197,7 +197,7 @@ struct AILimitsView: View {
         VStack(spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(red: 0.55, green: 0.27, blue: 0.96)).accessibilityHidden(true)
-                Text("AI Usage Tracker").font(.system(size: 14)).foregroundStyle(.gray)
+                Text("AI Usage Tracker").font(Theme.font(14)).foregroundStyle(.gray)
                 Spacer()
                 button("arrow.triangle.2.circlepath", "Refresh") { model.refresh() }
                     .disabled(model.state == .loading).opacity(model.state == .loading ? 0.3 : 0.7)
@@ -218,7 +218,7 @@ struct AILimitsView: View {
                     }
                 }
             }
-            .font(.system(size: 14))
+            .font(Theme.font(14))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
@@ -234,7 +234,7 @@ struct AILimitsView: View {
                 // The installed app's own icon, so no logo is shipped with ASAP.
                 if let icon = ActionSpec.openApp(app).appIcon { Image(nsImage: icon).resizable().frame(width: 38, height: 38) }
                 else { Image(systemName: "sparkle").font(.system(size: 22)).frame(width: 38, height: 38) }
-                Text(name).font(.system(size: 18, weight: .bold))
+                Text(name).font(Theme.font(18, .bold))
             }
             .frame(width: Self.nameColumn, alignment: .leading)
             switch state {
@@ -270,7 +270,7 @@ struct AILimitsView: View {
                 ZStack {
                     Circle().stroke(.white.opacity(0.2), lineWidth: 3)
                     SweptRing(part: Double(window.left) / 100)
-                    Text("\(window.left)").font(.system(size: 12, weight: .bold)).monospacedDigit()
+                    Text("\(window.left)").font(Theme.font(12, .bold)).monospacedDigit()
                 }
                 .frame(width: 38, height: 38)
                 if let resets = window.resets {

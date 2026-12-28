@@ -172,18 +172,18 @@ struct WidgetView: View {
                 button("arrow.clockwise", "Run again") { model.refresh() }.disabled(model.state == .loading)
                 button("xmark", "Close widget") { model.dismiss() }
             }
-            .font(.system(size: 12))
+            .font(Theme.font(12))
             switch model.state {
             case .loading:
                 Text("Running…").foregroundStyle(.gray).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let why):
                 Text(why).foregroundStyle(.gray).multilineTextAlignment(.center).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .loaded(let r):
-                Text(r.value ?? "").font(.system(size: 34, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
+                Text(r.value ?? "").font(Theme.font(34, .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
                 if r.points.count > 1 {
                     ScaledSparkline(points: r.points)
                 }
-                if let detail = r.detail { Text(detail).font(.system(size: 12)).foregroundStyle(.gray).lineLimit(2) }
+                if let detail = r.detail { Text(detail).font(Theme.font(12)).foregroundStyle(.gray).lineLimit(2) }
                 Spacer(minLength: 0)
             }
         }
@@ -224,7 +224,7 @@ struct ScaledSparkline: View {
 
     private var rule: some View { Color.gray.opacity(0.25).frame(height: 1) }
     private func label(_ v: Double) -> some View {
-        Text(v.formatted(.number.precision(.fractionLength(0...2)))).font(.system(size: 10)).monospacedDigit().foregroundStyle(.gray).frame(height: 12)
+        Text(v.formatted(.number.precision(.fractionLength(0...2)))).font(Theme.font(10)).monospacedDigit().foregroundStyle(.gray).frame(height: 12)
     }
 }
 

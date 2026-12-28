@@ -120,7 +120,7 @@ struct RunnerView: View {
                 fill(key, colour); fill(key, .black.opacity(0.35))
                 fill(box(o.x + 0.3, above + 0.85, o.width - 0.6, Runner.keyHeight - 1.3), colour, radius: 0.6)
                 let label = o.width > 10 ? Self.wideKeys[(o.colour + i) % Self.wideKeys.count] : String(Self.letters[(o.colour * 3 + i) % Self.letters.count])
-                c.draw(Text(label).font(.system(size: Runner.text, weight: .bold)).foregroundColor(.black),
+                c.draw(Text(label).font(Theme.font(Runner.text, .bold)).foregroundColor(.black),
                        at: CGPoint(x: key.midX, y: key.midY - 0.3 * u))
             }
         }

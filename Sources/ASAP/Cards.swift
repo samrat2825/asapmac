@@ -336,12 +336,12 @@ struct CardFace: View {
                 .allowsHitTesting(false)
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(card.bank == .other ? "" : card.bank.title).font(.system(size: 16, weight: .bold))
-                    Text(card.label).font(.system(size: 11)).opacity(0.8)
+                    Text(card.bank == .other ? "" : card.bank.title).font(Theme.font(16, .bold))
+                    Text(card.label).font(Theme.font(11)).opacity(0.8)
                 }
                 .lineLimit(1)
                 Spacer()
-                Text(card.debit ? "DEBIT" : "CREDIT").font(.system(size: 11, weight: .medium)).opacity(0.85)
+                Text(card.debit ? "DEBIT" : "CREDIT").font(Theme.font(11, .medium)).opacity(0.85)
             }
             .padding(.horizontal, 22).padding(.top, 16)
             chip.offset(x: 31, y: 62)
@@ -350,7 +350,7 @@ struct CardFace: View {
                 .font(.system(size: 19, weight: .medium, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6)
                 .frame(width: 279, alignment: .leading).offset(x: 22, y: 119)
             VStack(alignment: .leading, spacing: 3) {
-                Text(card.holder.isEmpty ? "NAME ON CARD" : card.holder.uppercased()).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Text(card.holder.isEmpty ? "NAME ON CARD" : card.holder.uppercased()).font(Theme.font(12, .semibold)).lineLimit(1)
                 HStack(spacing: 14) {
                     Text("VALID THRU \(PaymentCard.expiry(card.expiry) ?? "MM/YY")")
                     if reveal && !card.cvv.isEmpty { Text("CVV \(card.cvv)") }

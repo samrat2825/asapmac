@@ -9,7 +9,7 @@ import SwiftUI
     private(set) var problem: String?
     private(set) var covers: [URL: NSImage] = [:]
     private(set) var open = false
-    @ObservationIgnored private(set) var sounding = false        // Spotify last said it was playing
+    private(set) var sounding = false                            // Spotify last said it was playing
     @ObservationIgnored private let card = NotchPanel(size: CGSize(width: 460, height: 215), fitted: true)
     @ObservationIgnored private var pending: DispatchWorkItem?
     @ObservationIgnored private var allowed = false              // macOS lets us control Spotify
@@ -253,7 +253,7 @@ struct MusicView: View {
                     .accessibilityLabel(music.playing ? "Pause" : "Play")
             }
         }
-        .font(.system(size: 16))
+        .font(Theme.font(16))
         .foregroundStyle(.white)
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(.black, in: Capsule())

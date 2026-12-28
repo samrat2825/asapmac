@@ -74,7 +74,7 @@ struct SampledRGB: Equatable {
                         .overlay(Circle().strokeBorder(.white.opacity(0.45)))
                 }
                 Text(value).font(.system(.body, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.7)
-                Text(copied ? "Copied" : "Copy failed").font(.caption).foregroundStyle(.white.opacity(0.75))
+                Text(copied ? "Copied" : "Copy failed").font(Theme.font(10)).foregroundStyle(.white.opacity(0.75))
             }
             .foregroundStyle(.white).frame(width: 254, height: 56)
             .background(.black, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -134,7 +134,7 @@ private final class ColorLoupe {
         card.ignoresMouseEvents = true
         card.hidesOnDeactivate = false
         card.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        card.contentView = NSHostingView(rootView: LoupeCard(state: preview))
+        card.contentView = NSHostingView(rootView: LoupeCard(state: preview).font(Theme.font(13)))
         windows.forEach { $0.orderFrontRegardless() }
         windows.first?.makeKey()
         NSApp.activate(ignoringOtherApps: true)
@@ -254,7 +254,7 @@ private struct LoupeCard: View {
                 HStack {
                     Label("Click to copy", systemImage: "doc.on.doc")
                     Spacer()
-                    Text("esc").font(.caption).padding(4)
+                    Text("esc").font(Theme.font(10)).padding(4)
                         .overlay(RoundedRectangle(cornerRadius: 5).stroke(.white.opacity(0.2)))
                 }
             }

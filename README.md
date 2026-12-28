@@ -4,9 +4,9 @@ Hold a key, and your Mac's trackpad becomes a control pad. Let go, and it's a tr
 
 While the key is held (Right ⌘ by default; change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn), a translucent pad appears on screen mirroring your trackpad:
 
-- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, ASAP Run, Presenter Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits, My Tasks, Server Monitor, Color Picker and AI Chat, followed by your own [widgets](#widgets). The shelf takes the top fifth of the trackpad. The ASAP mascot lives on it; pick a pixel-art cat, dog, fox, rabbit, panda, frog, duck, penguin or none instead, under Settings → General → Mascot. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw (ASAP leans in), three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
+- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, ASAP Run, Deck Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits, My Tasks, My Servers, Color Picker and ASAP Chat, followed by your own [widgets](#widgets). The shelf takes the top fifth of the trackpad. The ASAP mascot lives on it; pick a pixel-art cat, dog, fox, rabbit, panda, frog, duck, penguin or none instead, under Settings → General → Pet. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw (ASAP leans in), three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
 
-A feature that takes the pad's place (ASAP Run, Breathing, Presenter Notes, Cards, Favorites, My Tasks) is on the back of it: the pad flips over, and flips back when you close it.
+A feature that takes the pad's place (ASAP Run, Breathing, Deck Notes, Cards, Favorites, My Tasks) is on the back of it: the pad flips over, and flips back when you close it.
 - **Left edge**: brightness slider. Slide a finger up or down.
 - **Right edge**: volume slider.
 - **Button row** (inside the pad): Previous, Play / Pause, Next and Draw; the first three go to Spotify whenever it is running, otherwise to whatever is playing.
@@ -30,7 +30,7 @@ The pictures are rendered from the app's own views by `scripts/mockups.sh`.
 
 **Settings…** in the menu bar opens four tabs:
 
-- **General**: the hold key, mascot, placement (left, centre, right), size, opacity, launch at login, the widgets folder and anonymous usage sharing. Double-tap the hold key or press **⌃⌥L** to lock the pad on; again to release. The pad's outline is dashed while unlocked and solid while locked. A locked pad can also be clicked and its sliders dragged with the pointer; clicks outside it pass through.
+- **General**: the hold key, pet, placement (left, centre, right), size, opacity, launch at login, the widgets folder and anonymous usage sharing. Double-tap the hold key or press **⌃⌥L** to lock the pad on; again to release. The pad's outline is dashed while unlocked and solid while locked. A locked pad can also be clicked and its sliders dragged with the pointer; clicks outside it pass through.
 - **Gestures**: the shapes the middle pad recognizes. Teach a new one by drawing it three times.
 - **Snippets**: text a gesture types for you. Each needs a name and the text.
 - **Widgets**: your own numbers and graphs for the shelf; see [Widgets](#widgets).
@@ -61,9 +61,9 @@ Click **Breathing** on the shelf. A green-to-purple ring takes the pad's place a
 
 Click **Speed Test**. Download and upload are measured together under the notch by macOS's own `networkQuality` (ten seconds at most; a fast line can move well over 200 MB), with the speed updating live. The button stops a test under way and runs it again afterwards. The arrow opens ping and upload speed. **Esc** or clicking **Speed Test** again closes the card.
 
-## AI Chat
+## ASAP Chat
 
-Click **AI Chat** on the shelf for a quick question; the answer comes from Apple's on-device model, so it is free and works offline. Nothing is saved: closing the card forgets the chat. It cannot do anything on your Mac. **Esc** closes it.
+Click **ASAP Chat** on the shelf for a quick question; the answer comes from Apple's on-device model, so it is free and works offline. Nothing is saved: closing the card forgets the chat. It cannot do anything on your Mac. **Esc** closes it.
 
 The tile appears only on Macs with Apple silicon, macOS 26 or later and Apple Intelligence turned on.
 
@@ -110,9 +110,9 @@ All four are optional, but it needs a `value` or `points`. Without a `value`, th
 
 **A widget can do anything you can, and ASAP holds a powerful permission. Only add scripts you have read or wrote yourself.**
 
-## Server Monitor
+## My Servers
 
-Scroll the shelf to **Server Monitor**. In **Settings → Servers**, add a server (the display name is optional). Choose SSH or Prometheus API, test the connection, and save it. If you have multiple profiles, use the card's arrows to switch between them. The card refreshes every 5, 15, 30 or 60 seconds while visible. Failed refreshes preserve the last reading with an unavailable warning.
+Scroll the shelf to **My Servers**. In **Settings → Servers**, add a server (the display name is optional). Choose SSH or Prometheus API, test the connection, and save it. If you have multiple profiles, use the card's arrows to switch between them. The card refreshes every 5, 15, 30 or 60 seconds while visible. Failed refreshes preserve the last reading with an unavailable warning.
 
 - **SSH:** pick a host from your `~/.ssh/config`, which brings its own address, username, port and key. For a server that isn't listed there, choose **Enter manually** and give the address (IP or hostname), and optionally a username and port. Login uses SSH keys, not passwords. Run the command shown under **Before you test** once in Terminal to accept the host key. For a `.pem` key file, add it to `~/.ssh/config`. ASAP uses the system SSH client with strict host-key checking and reads Linux CPU counters, memory availability and the root filesystem. No root access, agent installation, or extra listening port is required. An existing SSH control connection can be reused by OpenSSH when configured.
 - **Prometheus API:** enter the base URL (such as `https://prometheus.example.com`), the exact node exporter's `instance` label (often host:9100), optional `job` label, and mount point (default /). The endpoint must serve the Prometheus instant-query API and Linux node exporter metrics. Optionally supply a bearer token; tokens require HTTPS and are saved in macOS Keychain. Do not expose an unauthenticated Prometheus instance publicly.
@@ -120,9 +120,9 @@ Scroll the shelf to **Server Monitor**. In **Settings → Servers**, add a serve
 
 The first version supports Linux servers (including cloud VMs and home servers); Windows and other operating systems need their own metric collectors. Server data stays local to ASAP except for requests to the configured server. As with other on-screen cards, full-display screen sharing may show the monitor.
 
-## Presenter Notes
+## Deck Notes
 
-Click **Presenter Notes** on the shelf: the pad flips over and stays up, also while you switch to your slides. Choose **Add Notes**, type a cue and press Return (⌥Return starts a new line); each one is added to the numbered list, where you can also edit or delete it. Scroll the list and change the text size from the card. **Esc to exit** (or the Esc key) flips it back; while the notes are up, Esc does not reach the slide show. The pad asks to be left out of screen captures, but don't count on it. The app saves plain text in local preferences. Avoid storing secrets.
+Click **Deck Notes** on the shelf: the pad flips over and stays up, also while you switch to your slides. Choose **Add Notes**, type a cue and press Return (⌥Return starts a new line); each one is added to the numbered list, where you can also edit or delete it. Scroll the list and change the text size from the card. **Esc to exit** (or the Esc key) flips it back; while the notes are up, Esc does not reach the slide show. The pad asks to be left out of screen captures, but don't count on it. The app saves plain text in local preferences. Avoid storing secrets.
 
 **Sharing a display can show this window.** Share just your slide window or browser tab and check from a second device before revealing anything. Cover hides the contents manually. Reopening starts covered. ASAP cannot detect or prevent capture.
 

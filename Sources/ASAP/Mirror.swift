@@ -100,7 +100,7 @@ struct MirrorView: View {
                     .clipped()
                     .transition(.opacity)
             } else {
-                Text(camera.problem ?? "Starting camera…").font(.callout).multilineTextAlignment(.center).padding()
+                Text(camera.problem ?? "Starting camera…").font(Theme.font(12)).multilineTextAlignment(.center).padding()
             }
         }
         .animation(still ? nil : .easeOut(duration: 0.25), value: camera.frame == nil)

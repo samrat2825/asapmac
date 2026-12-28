@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Presenter Notes, on the back of the pad like My Tasks: the cue cards in order. The pad is left out of screen
+/// Deck Notes, on the back of the pad like My Tasks: the cue cards in order. The pad is left out of screen
 /// captures, but a display may still be shared in ways that include it.
 struct NotesView: View {
     var k: CGFloat = 1
@@ -16,7 +16,7 @@ struct NotesView: View {
 
     var body: some View {
         let cards = CueCards.pages(text).filter { !$0.isEmpty }
-        ListCard(title: "Presenter Notes", k: k, adding: adding, close: done, save: save) {
+        ListCard(title: "Deck Notes", k: k, adding: adding, close: done, save: save) {
             HStack(spacing: 14 * k) {
                 sizeButton("textformat.size.smaller", "Smaller text", -2)
                 sizeButton("textformat.size.larger", "Larger text", 2)

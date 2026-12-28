@@ -39,6 +39,7 @@ import SwiftUI
     @ObservationIgnored var addFavorite: () -> Void = {}
     @ObservationIgnored var closeForm: () -> Void = {}
     @ObservationIgnored var addEntry: () -> Void = {}   // a task or a presenter note
+    @ObservationIgnored var playing: () -> Bool = { false }   // is Spotify playing? The play tile shows pause then
     @ObservationIgnored var pointer: () -> CGPoint? = { nil }   // the mouse pointer in `Layout.size`'s points
     @ObservationIgnored var reached: () -> Void = {}             // a call or a message was started
     @ObservationIgnored var editCard: (PaymentCard?) -> Void = { _ in }   // nil adds one
@@ -109,7 +110,7 @@ struct PadView: View {
             if let end = state.ending { StrokeEndView(end: end).id(end.id) }
             ZStack {
                 if let m = state.message {
-                    Text(m).font(.title2.bold()).foregroundStyle(.white).id(m)
+                    Text(m).font(Theme.font(17, .bold)).foregroundStyle(.white).id(m)
                         .transition(.asymmetric(insertion: .offset(x: state.messageFrom, y: state.messageFrom == 0 ? 8 : 0).combined(with: .opacity), removal: .opacity))
                 }
             }
@@ -134,7 +135,7 @@ struct PadView: View {
         // Told apart by what they do, not by place: scrolling drops tiles off the ends and the rest must stay themselves.
         ForEach(Array(state.zones.enumerated()).filter { ($0.element.frame.minY < Layout.box.minY) == shelf }, id: \.element.id) { i, z in
             let here = !state.away || still
-            ZoneView(zone: z, active: state.activeZone == i, levels: state.levels, shelf: shelf, clicked: state.clicked.map { z.kind == .button($0) } == true)
+            ZoneView(zone: z, active: state.activeZone == i, levels: state.levels, shelf: shelf, clicked: state.clicked.map { z.kind == .button($0) } == true, playing: state.playing())
                 .frame(width: z.frame.width, height: z.frame.height)
                 .opacity(shelf && state.timerMenu && z.kind != .button(.timer) ? 0.5 : 1)
                 .contentShape(Rectangle())
@@ -329,7 +330,7 @@ struct TimerList: View {
             }
             .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .font(.system(size: 16))
+        .font(Theme.font(16))
         .foregroundStyle(.white)
         .frame(width: 123)
         .animation(still ? nil : .snappy(duration: 0.16), value: state.timerChoice)
@@ -371,6 +372,7 @@ struct ZoneView: View {
     let levels: [Dial: Double]
     var shelf = false
     var clicked = false
+    var playing = false
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var bumps = 0   // times a slider has run into an end
     // Figma rounds the upper row's tiles more than those inside the pad.
@@ -383,14 +385,15 @@ struct ZoneView: View {
                 .animation(still ? nil : .easeOut(duration: 0.12), value: active)
             if case .slider(let s) = zone.kind {
                 let level = levels[s] ?? 0
-                Self.blue.frame(height: zone.frame.height * level).clipShape(shape)
+                Self.blue.opacity(active ? 0.8 : 0.5).frame(height: zone.frame.height * level).clipShape(shape)
                     .animation(still ? nil : .easeOut(duration: 0.12), value: active)
                     .animation(still ? nil : .linear(duration: 0.08), value: level)   // evens out the touch frames
                 VStack(spacing: 6) {
-                    Image(systemName: Self.symbol(s, level)).font(.system(size: 26)).frame(width: 32, height: 32)
-                        .contentTransition(.symbolEffect(.replace))
-                        .symbolEffect(.bounce, value: bumps)
-                    Text("\(Int(level * 100))%").font(.system(size: 16)).monospacedDigit()
+                    icon(Icons.template(s == .brightness ? "pad-brightness" : "pad-volume", 32))
+                        .keyframeAnimator(initialValue: 1.0, trigger: bumps) { view, k in view.scaleEffect(k) } keyframes: { _ in
+                            CubicKeyframe(1.2, duration: 0.1); CubicKeyframe(1, duration: 0.15)
+                        }
+                    Text("\(Int(level * 100))%").font(Theme.font(16, .medium)).monospacedDigit().frame(height: 24)
                         .contentTransition(.numericText(value: level))
                 }
                 .animation(still ? nil : .easeOut(duration: 0.12), value: Int(level * 100))
@@ -399,13 +402,12 @@ struct ZoneView: View {
             } else if case .button(let a) = zone.kind {
                 VStack(spacing: 4) {
                     if let icon = a.appIcon { Image(nsImage: icon).resizable().frame(width: 44, height: 44) }
-                    else if let icon = a.icon(28) { Image(nsImage: icon).frame(height: 32) }
-                    else { Image(systemName: zone.symbol).font(.system(size: 26)).frame(height: 32) }
-                    Text(zone.title).font(.system(size: 13)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4)
+                    else { icon(a == .playPause && playing ? Icons.template("pad-pause", 32) : a.icon(32)) }
+                    Text(label(a)).font(Theme.font(12, .medium)).lineLimit(1).minimumScaleFactor(0.7).frame(height: 18).padding(.horizontal, 2)
                 }
                 .frame(maxHeight: .infinity)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(a.title)
+                .accessibilityLabel(label(a))
                 .accessibilityAddTraits(.isButton)
             }
         }
@@ -416,9 +418,13 @@ struct ZoneView: View {
         .animation(still ? nil : clicked ? .smooth(duration: 0.09) : .spring(duration: 0.26, bounce: 0.45), value: clicked)
     }
 
-    private static func symbol(_ dial: Dial, _ level: Double) -> String {
-        if dial == .brightness { return level < 0.5 ? "sun.min" : "sun.max" }
-        return level <= 0 ? "speaker.slash" : level < 0.34 ? "speaker.wave.1" : level < 0.67 ? "speaker.wave.2" : "speaker.wave.3"
+    /// The play tile says what a click will do, as Figma does; elsewhere it is "Play / Pause".
+    private func label(_ a: ActionSpec) -> String { a == .playPause ? (playing ? "Pause" : "Play") : zone.title }
+
+    /// The Figma icon, or the tile's SF Symbol where the design has none (or in a bare `swift run`).
+    @ViewBuilder private func icon(_ image: NSImage?) -> some View {
+        if let image { Image(nsImage: image).frame(width: 32, height: 32) }
+        else { Image(systemName: zone.symbol).font(.system(size: 26)).frame(height: 32) }
     }
 }
 
@@ -490,7 +496,7 @@ final class Overlay {
         panel.hasShadow = false      // it would outline the loose tiles
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         // Made once: replacing it on every touch frame would cancel a drag in progress.
-        panel.contentView = FirstClickHostingView(rootView: PadWindowView(state: state))
+        panel.contentView = FirstClickHostingView(rootView: PadWindowView(state: state).font(Theme.font(13)))
         state.pointer = { [weak panel, weak state] in
             guard let panel, let state, state.scale > 0 else { return nil }
             let m = NSEvent.mouseLocation, f = panel.frame

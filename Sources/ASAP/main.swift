@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         })
         let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         w.title = "Welcome to ASAP"
-        w.contentView = NSHostingView(rootView: view)
+        w.contentView = NSHostingView(rootView: view.font(Theme.font(13)))
         w.isReleasedWhenClosed = false
         w.delegate = self
         // At the left: the pad comes up at the bottom centre and would cover its buttons.
@@ -125,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.titlebarSeparatorStyle = .none
             w.toolbar = NSToolbar()   // gives the title bar its 52 points
             w.toolbarStyle = .unified
-            w.contentView = NSHostingView(rootView: SettingsView(controller: controller, usage: services.usage, feedback: services.feedback))
+            w.contentView = NSHostingView(rootView: SettingsView(controller: controller, usage: services.usage, feedback: services.feedback).font(Theme.font(13)))
             w.isReleasedWhenClosed = false
             w.setContentSize(NSSize(width: 1078, height: 724))
             w.contentMinSize = NSSize(width: 860, height: 520)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Settings window's colours, type and parts, from the Figma General page.
+/// Colours, type and parts from the Figma General page. The type is used across the app.
 enum Theme {
     static let line = Color(white: 0x1C / 255)        // card borders, dividers, filled buttons
     static let outline = Color(white: 0x39 / 255)     // dropdowns, fields, outlined buttons

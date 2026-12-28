@@ -41,7 +41,7 @@ final class NotchPanel {
             p.isOpaque = false
             p.backgroundColor = .clear
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            p.contentView = FirstClickHostingView(rootView: Grow(arrival: arrival, content: content().frame(width: design.width, height: design.height))
+            p.contentView = FirstClickHostingView(rootView: Grow(arrival: arrival, content: content().font(Theme.font(13)).frame(width: design.width, height: design.height))
                 .scaleEffect(zoom).frame(width: size.width, height: size.height))
             arrival.done = false
             panel = p

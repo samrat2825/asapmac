@@ -20,7 +20,7 @@ struct DrawView: View {
                 .stroke(Color(red: 1, green: 0.25, blue: 0.2), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             }
             Text("Drawing · press and drag · ⌫ clear · esc stop")
-                .font(.caption).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6)
+                .font(Theme.font(10)).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6)
                 .background(Color.black.opacity(0.6), in: Capsule()).padding(.top, 40)
         }
         .ignoresSafeArea()
@@ -41,7 +41,7 @@ final class ScreenDraw {
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        panel.contentView = NSHostingView(rootView: DrawView(state: state))
+        panel.contentView = NSHostingView(rootView: DrawView(state: state).font(Theme.font(13)))
     }
 
     func show() { panel.setFrame(NSScreen.screens.first?.frame ?? .zero, display: true); panel.orderFrontRegardless() }

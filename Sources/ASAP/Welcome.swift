@@ -52,7 +52,7 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Step \(model.step.rawValue + 1) of \(Onboarding.Step.allCases.count)").font(.caption).foregroundStyle(.secondary)
+            Text("Step \(model.step.rawValue + 1) of \(Onboarding.Step.allCases.count)").font(Theme.font(10)).foregroundStyle(.secondary)
             switch model.step {
             case .permission: permission
             case .tryIt: tryIt
@@ -102,14 +102,14 @@ struct WelcomeView: View {
         title("Make it yours", "You can change all of this later in Settings, from the menu bar icon.")
         Form {
             HoldKeyRow(key: $store.config.holdKey)
-            Picker("Mascot", selection: $mascot) { ForEach(Mascot.allCases, id: \.self) { Text($0.title) } }
+            Picker("Pet", selection: $mascot) { ForEach(Mascot.allCases, id: \.self) { Text($0.title) } }
             Picker("Placement", selection: $store.config.placement) { ForEach(Config.Placement.allCases, id: \.self) { Text($0.rawValue.capitalized) } }.pickerStyle(.segmented)
             LoginToggle()
             if let usage {
                 Section {
                     Toggle("Share anonymous usage", isOn: $sharing)
                 } footer: {
-                    Text(usage.note).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(usage.note).font(Theme.font(10)).foregroundStyle(.secondary).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
@@ -125,7 +125,7 @@ struct WelcomeView: View {
         return HStack(spacing: 10) {
             Canvas { context, _ in Mascot.asap.draw(.walk(1), in: context) }
                 .frame(width: Mascot.size.width, height: Mascot.size.height).accessibilityHidden(true)
-            Text(line).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(.black)
+            Text(line).font(Theme.font(14, .bold)).foregroundStyle(.black)
                 .padding(.horizontal, 12).padding(.vertical, 8).background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.black.opacity(0.15)))
                 .fixedSize(horizontal: false, vertical: true)
@@ -134,7 +134,7 @@ struct WelcomeView: View {
 
     private func title(_ head: String, _ sub: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(head).font(.title.bold())
+            Text(head).font(Theme.font(22, .bold))
             Text(sub).foregroundStyle(.secondary)
         }
     }
@@ -144,8 +144,8 @@ struct WelcomeView: View {
         return HStack(alignment: .top, spacing: 10) {
             Image(systemName: done ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(done ? Color.green : .secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(head).font(.headline)
-                Text(sub).font(.callout).foregroundStyle(.secondary)
+                Text(head).font(Theme.font(13, .bold))
+                Text(sub).font(Theme.font(12)).foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .combine)

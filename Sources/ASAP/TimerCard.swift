@@ -102,7 +102,7 @@ import SwiftUI
             p.backgroundColor = .clear
             p.hasShadow = false
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            p.contentView = FirstClickHostingView(rootView: TimerView(model: self))
+            p.contentView = FirstClickHostingView(rootView: TimerView(model: self).font(Theme.font(13)))
             panel = p
         }
         let room = size(.open)
@@ -166,7 +166,7 @@ struct TimerView: View {
         HStack(spacing: 0) {
             Image(systemName: paused ? "pause.fill" : "stopwatch").font(.system(size: 14, weight: .semibold)).foregroundStyle(.blue).frame(width: TimerModel.wing)
             Spacer(minLength: model.notch.width / model.zoom)
-            Text(Countdown.text(left)).font(.system(size: 14, weight: .semibold)).monospacedDigit()
+            Text(Countdown.text(left)).font(Theme.font(14, .semibold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.7).frame(width: TimerModel.wing)
         }
         .frame(width: model.size(.compact).width / model.zoom, height: model.notch.height / model.zoom)
@@ -182,11 +182,11 @@ struct TimerView: View {
                 Image(systemName: "stopwatch").fontWeight(.semibold).foregroundStyle(.blue)
                 Text(model.ringing ? "Time’s up" : "Timer").foregroundStyle(.gray)
             }
-            .font(.system(size: 14))
+            .font(Theme.font(14))
             HStack(spacing: 0) {
                 button(paused ? "play" : nil, paused ? "Resume timer" : "Pause timer", .white, .white.opacity(0.07)) { model.togglePause() }
                     .disabled(model.ringing).opacity(model.ringing ? 0.3 : 1)
-                Text(Countdown.text(left)).font(.system(size: 40, weight: .bold)).monospacedDigit()
+                Text(Countdown.text(left)).font(Theme.font(40, .bold)).monospacedDigit()
                     .foregroundStyle(model.ringing ? .blue : .white).lineLimit(1).minimumScaleFactor(0.5)
                     .frame(maxWidth: .infinity)
                 button("xmark", "Stop timer", Color(red: 1, green: 0.36, blue: 0.36), .red.opacity(0.2)) { model.cancel() }

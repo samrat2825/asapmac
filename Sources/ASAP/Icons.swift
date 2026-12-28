@@ -9,11 +9,16 @@ enum Icons {
     static let chatMascot = load("chat-mascot")
     static let send = load("send")
     static let copy = load("copy")
-    /// Lucide's message-circle, tinted like the system symbols beside it.
-    static func chat(_ side: CGFloat) -> NSImage? {
-        let image = load("chat")
+    private static var sized: [String: NSImage] = [:]   // the pad redraws on every touch frame
+
+    /// An icon at `side` points, tinted like the system symbols beside it.
+    static func template(_ name: String, _ side: CGFloat) -> NSImage? {
+        let key = "\(name) \(side)"
+        if let image = sized[key] { return image }
+        let image = load(name)
         image?.isTemplate = true
         image?.size = NSSize(width: side, height: side)
+        sized[key] = image
         return image
     }
 }

@@ -109,7 +109,7 @@ struct ServerSettings: View {
                     Button("Test connection") { test() }.buttonStyle(SettingsButton())
                     Button("Save server") { save() }.buttonStyle(SettingsButton(kind: .primary))
                 }
-                note("Server Monitor is on the shelf. It checks servers only while its card is visible.")
+                note("My Servers is on the shelf. It checks servers only while its card is visible.")
             }
         }
         .sheet(isPresented: $showing, onDismiss: close) {
@@ -240,7 +240,7 @@ struct ServerResultSheet: View {
                 buttons { Button("Cancel", action: close).keyboardShortcut(.cancelAction) }
             case .saved:
                 badge("checkmark", .green)
-                heading("Server saved", "Open Server Monitor on the shelf to see it.")
+                heading("Server saved", "Open My Servers on the shelf to see it.")
                 buttons { done }
             case .success(let reading):
                 badge("checkmark", .green)

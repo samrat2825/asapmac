@@ -83,6 +83,7 @@ final class Controller {
             refreshZones()
             if tap != nil { onStatus?("Hold \(Store.shared.config.holdKey.title) and touch the trackpad") }
         }
+        state.playing = { [weak self] in self?.music.sounding == true }
         state.press = { [weak self] a in self?.onTried?(.click); self?.run(a) }
         mirror.onClick = { [weak self] in self?.mirror.close(); self?.cover() }
         servers.onClose = { [weak self] in self?.cover() }

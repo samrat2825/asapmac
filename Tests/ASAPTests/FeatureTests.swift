@@ -27,7 +27,7 @@ final class FeatureTests: XCTestCase {
 
     func testIconsLoad() {
         let folder = URL(fileURLWithPath: #filePath).appending(path: "../../../Assets/icons").standardized
-        for name in ["chat-mascot", "send", "copy", "chat"] { XCTAssertNotNil(Icons.load(name, in: folder), name) }
+        for name in ["chat-mascot", "send", "copy", "pad-pause", "pad-brightness", "pad-volume"] + (Layout.row + Layout.builtIn).compactMap(\.iconName) { XCTAssertNotNil(Icons.load(name, in: folder), name) }
     }
 
     func testSealedCardsOpenOnlyWithTheirKey() throws {

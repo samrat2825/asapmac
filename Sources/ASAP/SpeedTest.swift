@@ -128,7 +128,7 @@ struct SpeedView: View {
         ZStack(alignment: .topLeading) {
             Image(systemName: "gauge.open.with.lines.needle.67percent.and.arrowtriangle").font(.system(size: 15)).foregroundStyle(Self.red)
                 .position(x: 26, y: 20)
-            Text("Download Speed").font(.system(size: 13)).foregroundStyle(Self.dim)
+            Text("Download Speed").font(Theme.font(13)).foregroundStyle(Self.dim)
                 .frame(width: 180, alignment: .leading).position(x: 39 + 90, y: 20)
             button(model.expanded ? "chevron.up" : "chevron.down", model.expanded ? "Fewer details" : "More details", font: 14, size: 24) { model.toggleDetails() }
                 .position(x: width - 26, y: 20)
@@ -136,7 +136,7 @@ struct SpeedView: View {
                 switch model.result {
                 case .testing, .stopped: speed(model.reading.down ?? 0).opacity(0.6)
                 case .mbps(let n): speed(n)
-                case .failed: Text("Couldn’t test").font(.system(size: 24))
+                case .failed: Text("Couldn’t test").font(Theme.font(24))
                 }
             }
             .frame(width: 180, height: 72, alignment: .leading)
@@ -161,15 +161,15 @@ struct SpeedView: View {
     }
 
     @ViewBuilder private func speed(_ n: Int) -> some View {
-        Text("\(n)").font(.system(size: 60, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
+        Text("\(n)").font(Theme.font(60, .bold)).lineLimit(1).minimumScaleFactor(0.5)
             .contentTransition(.numericText()).animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: n)
-        Text("Mbps").font(.system(size: 23, weight: .semibold)).foregroundStyle(Self.dim).fixedSize()
+        Text("Mbps").font(Theme.font(23, .semibold)).foregroundStyle(Self.dim).fixedSize()
     }
 
     private func detail(_ symbol: String, _ name: String, _ value: Int?, _ unit: String) -> some View {
         HStack(spacing: 5) {
             Image(systemName: symbol).font(.system(size: 12))
-            (Text(value.map(String.init) ?? "–").monospacedDigit() + Text(unit).foregroundColor(Self.dim)).font(.system(size: 14))
+            (Text(value.map(String.init) ?? "–").monospacedDigit() + Text(unit).foregroundColor(Self.dim)).font(Theme.font(14))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) \(value.map { "\($0) \(unit)" } ?? "not measured")")

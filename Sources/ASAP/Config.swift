@@ -46,18 +46,18 @@ enum ActionSpec: Codable, Hashable {
     var title: String {
         switch self {
         case .playPause: "Play / Pause"; case .next: "Next"; case .previous: "Previous"; case .screenDraw: "Draw"
-        case .presenterNotes: "Presenter Notes"
+        case .presenterNotes: "Deck Notes"
         case .miniGames: "ASAP Run"
         case .mirror: "Mirror"
         case .musicCards: "Music Cards"
         case .timer: "Timer"
         case .breathe: "Breathing"
         case .speed: "Speed Test"
-        case .serverMonitor: "Server Monitor"
+        case .serverMonitor: "My Servers"
         case .pickColor: "Color Picker"
         case .contacts: "Favorites"
         case .tasks: "My Tasks"
-        case .chat: "AI Chat"
+        case .chat: "ASAP Chat"
         case .cards: "Cards"
         case .aiLimits: "AI Limits"
         case .undo: "Undo"; case .redo: "Redo"; case .copy: "Copy"; case .paste: "Paste"; case .selectAll: "Select All"
@@ -85,7 +85,18 @@ enum ActionSpec: Codable, Hashable {
     var isWidget: Bool { if case .widget = self { true } else { false } }
 
     /// The actions drawn with their own icon instead of the SF Symbol.
-    func icon(_ side: CGFloat) -> NSImage? { self == .chat ? Icons.chat(side) : nil }
+    func icon(_ side: CGFloat) -> NSImage? { iconName.flatMap { Icons.template($0, side) } }
+
+    /// The Figma trackpad's icon in Assets/icons, for the actions it draws.
+    var iconName: String? {
+        switch self {
+        case .timer: "pad-timer"; case .musicCards: "pad-music-cards"; case .mirror: "pad-mirror"; case .miniGames: "pad-run"
+        case .presenterNotes: "pad-notes"; case .screenshot: "pad-screenshot"; case .contacts: "pad-favorites"; case .aiLimits: "pad-ai-limits"
+        case .tasks: "pad-tasks"; case .serverMonitor: "pad-servers"; case .pickColor: "pad-color-picker"; case .chat: "pad-chat"
+        case .previous: "pad-previous"; case .playPause: "pad-play"; case .next: "pad-next"; case .screenDraw: "pad-draw"
+        default: nil
+        }
+    }
 
     var symbol: String {
         switch self {

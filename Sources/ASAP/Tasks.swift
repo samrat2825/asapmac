@@ -200,7 +200,7 @@ struct ListLine: View {
     var body: some View { Theme.outline.frame(height: 1) }
 }
 
-/// The black card of Presenter Notes: title, rule, then the feature's own rows.
+/// The black card of Deck Notes: title, rule, then the feature's own rows.
 struct ListCard<Trailing: View, Content: View>: View {
     let title: String
     var k: CGFloat = 1

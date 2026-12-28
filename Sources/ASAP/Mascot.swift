@@ -692,7 +692,7 @@ struct MascotView: View {
             .accessibilityAction { perform(.speak) }
             .overlay(alignment: .top) {
                 if saying {
-                    Text(mascot.voice.words).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(.black)
+                    Text(mascot.voice.words).font(Theme.font(14, .bold)).foregroundStyle(.black)
                         .padding(.horizontal, 8).padding(.vertical, 3).background(.white, in: Capsule()).fixedSize()
                         .offset(x: -28 * (still ? 1 : pet.facing), y: -20)    // over its back, clear of its head
                         .allowsHitTesting(false)
