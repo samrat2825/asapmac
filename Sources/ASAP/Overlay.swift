@@ -383,7 +383,7 @@ struct ZoneView: View {
                 .animation(still ? nil : .easeOut(duration: 0.12), value: active)
             if case .slider(let s) = zone.kind {
                 let level = levels[s] ?? 0
-                Self.blue.opacity(active ? 0.8 : 0.5).frame(height: zone.frame.height * level).clipShape(shape)
+                Self.blue.frame(height: zone.frame.height * level).clipShape(shape)
                     .animation(still ? nil : .easeOut(duration: 0.12), value: active)
                     .animation(still ? nil : .linear(duration: 0.08), value: level)   // evens out the touch frames
                 VStack(spacing: 6) {
@@ -475,7 +475,7 @@ private final class PadWindow: NSPanel {
 /// The panel never becomes key except for typing, so the first click has to count.
 final class Overlay {
     static let margin = 135.0
-    static let headroom = 75.0   // for the mascot, which sits above the shelf
+    static let headroom = 93.0   // for the mascot, which sits above the shelf
     private let panel: PadWindow
     private let state: PadState
 

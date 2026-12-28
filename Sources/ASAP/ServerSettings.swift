@@ -6,6 +6,7 @@ struct ServerForm {
     var selected: UUID?
     var draft = ServerProfile()
     var token = ""
+    var manual = false   // typing the address instead of picking a host from ~/.ssh/config
 }
 
 struct ServerSettings: View {
@@ -15,6 +16,19 @@ struct ServerSettings: View {
     @State private var result = ServerResult.testing
     @State private var showing = false
     @State private var testing: Task<Void, Never>?
+    @State private var aliases: [String] = []
+    private static let manually = "*"   // never an alias
+
+    private var byHand: Bool { form.manual || aliases.isEmpty }
+
+    /// A host from the config brings its own address, user, port and key.
+    private var host: Binding<String> {
+        Binding(get: { byHand ? Self.manually : form.draft.destination },
+                set: {
+                    form.manual = $0 == Self.manually
+                    if !form.manual { form.draft.destination = $0; form.draft.port = 0 }
+                })
+    }
 
     var body: some View {
         SettingsPage {
@@ -35,11 +49,21 @@ struct ServerSettings: View {
                     }
                     SettingsDivider()
                     if form.draft.source == .ssh {
-                        row("Server address", "IP address, hostname or SSH config alias", $form.draft.address, "203.0.113.10")
-                        SettingsDivider()
-                        row("Username", "Cloud images often use ubuntu or ec2-user. Blank uses your SSH config or Mac username.", $form.draft.user, "ubuntu")
-                        SettingsDivider()
-                        row("Port", "Blank uses 22 or your SSH config", port, "22")
+                        if !aliases.isEmpty {
+                            SettingsRow(title: "SSH host", detail: "From ~/.ssh/config, with its address, user, port and key") {
+                                Dropdown(name: "SSH host", selection: host, options: (form.draft.destination.isEmpty ? [""] : []) + aliases + [Self.manually], width: 220) {
+                                    $0 == Self.manually ? "Enter manually" : $0.isEmpty ? "Choose a host" : $0
+                                }
+                            }
+                        }
+                        if byHand {
+                            if !aliases.isEmpty { SettingsDivider() }
+                            row("Server address", "IP address, hostname or SSH config alias", $form.draft.address, "203.0.113.10")
+                            SettingsDivider()
+                            row("Username", "Cloud images often use ubuntu or ec2-user. Blank uses your SSH config or Mac username.", $form.draft.user, "ubuntu")
+                            SettingsDivider()
+                            row("Port", "Blank uses 22 or your SSH config", port, "22")
+                        }
                     } else {
                         row("Prometheus URL", "Where its web page opens", $form.draft.endpoint, "https://prometheus.example.com")
                         SettingsDivider()
@@ -66,7 +90,7 @@ struct ServerSettings: View {
                     if form.draft.source == .ssh {
                         note("1.  You need a Linux server that you log in to with an SSH key. Passwords aren't supported.")
                         note("2.  Run this once in Terminal. Type yes if it asks to trust the server, and check that you get logged in.")
-                        if form.draft.address.isEmpty { note("Enter the server address above to get your command.") }
+                        if form.draft.address.isEmpty { note("Choose or enter a server above to get your command.") }
                         else { CopyBox(text: form.draft.terminalCommand) }
                         note("3.  Come back and press Test connection.")
                         DisclosureGroup("I have a .pem key file") {
@@ -92,6 +116,12 @@ struct ServerSettings: View {
             ServerResultSheet(result: result, profile: form.draft, retry: test, close: close)
         }
         .onChange(of: form.selected) { if form.selected != form.draft.id { reset(form.selected) } }
+        .onAppear {
+            let config = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".ssh/config")
+            aliases = ServerProfile.sshAliases((try? String(contentsOf: config, encoding: .utf8)) ?? "")
+            // A server saved by address opens with its fields showing.
+            if !form.draft.destination.isEmpty, !aliases.contains(form.draft.destination) { form.manual = true }
+        }
         .onDisappear { close() }
     }
 
@@ -125,6 +155,7 @@ struct ServerSettings: View {
         close()
         form.draft = store.profiles.first { $0.id == id } ?? ServerProfile()
         form.token = ""
+        form.manual = !form.draft.destination.isEmpty && !aliases.contains(form.draft.destination)
         if id != nil, form.draft.source == .prometheus {
             do { form.token = try ServerSecrets.read(form.draft.id) }
             catch { show(.failure("Couldn't read the token", error)) }

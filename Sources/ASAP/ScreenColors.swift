@@ -261,7 +261,7 @@ private struct LoupeCard: View {
         }
         .padding(.horizontal, 12).frame(width: 270, height: 84)
         .foregroundStyle(.white)
-        .background(Color(white: 0.16), in: RoundedRectangle(cornerRadius: 17))
+        .background(.black.opacity(Store.shared.config.opacity), in: RoundedRectangle(cornerRadius: 17))   // the pad's own black
         .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.white.opacity(0.14)))
         .scaleEffect(state.visible || reduced ? 1 : 0.96)
         .opacity(state.visible ? 1 : 0)

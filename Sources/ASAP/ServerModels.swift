@@ -23,6 +23,19 @@ struct ServerProfile: Codable, Identifiable, Equatable {
         return typed.isEmpty ? (source == .ssh ? address : instance) : typed
     }
 
+    /// The host names in an ~/.ssh/config, in the order written. Patterns such as `*` are not servers.
+    // shortcut: `Include`d files are not followed; those hosts can still be typed by hand.
+    static func sshAliases(_ config: String) -> [String] {
+        var seen = Set<String>()
+        return config.split(whereSeparator: \.isNewline).flatMap { line -> [String] in
+            let words = line.split { $0 == " " || $0 == "\t" || $0 == "=" }.map(String.init)
+            guard words.first?.lowercased() == "host" else { return [] }
+            return words.dropFirst().prefix { !$0.hasPrefix("#") }
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }
+        }
+        .filter { $0.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_.-]*$"#, options: .regularExpression) != nil && seen.insert($0).inserted }
+    }
+
     // The form shows `destination` as two fields; only `destination` is stored.
     var address: String {
         get { destination.lastIndex(of: "@").map { String(destination[destination.index(after: $0)...]) } ?? destination }
@@ -50,7 +63,7 @@ struct ServerProfile: Codable, Identifiable, Equatable {
         guard [5, 15, 30, 60].contains(interval) else { throw ServerError.message("Choose a refresh interval.") }
         switch source {
         case .ssh:
-            guard !address.isEmpty else { throw ServerError.message("Enter the server address.") }
+            guard !address.isEmpty else { throw ServerError.message("Choose an SSH host or enter the server address.") }
             guard destination.range(of: #"^[A-Za-z0-9_\[][A-Za-z0-9_.:@%\[\]-]*$"#, options: .regularExpression) != nil,
                   !destination.contains("\n"), !destination.hasSuffix("@"), port >= 0, port <= 65535 else {
                 throw ServerError.message("Check the address, username and port. Spaces and other symbols aren't allowed.")

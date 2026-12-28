@@ -21,6 +21,20 @@ final class ServerMonitorTests: XCTestCase {
         XCTAssertThrowsError(try ServerReading(cpu: .nan, memoryUsed: 1, memoryTotal: 2, diskUsed: 1, diskTotal: 2))
     }
 
+    func testAliasesComeFromHostLinesOnly() {
+        let config = """
+        # Host commented
+        Host *
+          ServerAliveInterval 60
+        Host web db-1 !old *.internal
+          HostName 203.0.113.10
+        host=api # the api box
+        Host web
+        Match host foo
+        """
+        XCTAssertEqual(ServerProfile.sshAliases(config), ["web", "db-1", "api"])
+    }
+
     func testSSHValidationAndArgs() throws {
         var p = ServerProfile(name: "Cloud", destination: "ubuntu@example.com", port: 2222)
         try p.validate()

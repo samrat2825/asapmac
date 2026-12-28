@@ -33,7 +33,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         lock = menu.addItem(withTitle: "Lock Pad On", action: #selector(toggleLock), keyEquivalent: "l")
         lock.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let settings = menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        // macOS 27 puts a gear on this one item, which indents it past its neighbours. By name, so older SDKs still build.
+        if settings.responds(to: Selector(("setPreferredImageVisibility:"))) { settings.setValue(2, forKey: "preferredImageVisibility") }   // .hidden
         services.addItems(to: menu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit ASAP", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -130,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.center()
             settings = w
         }
+        UserDefaults.standard.set(0, forKey: "settings.tab")   // always opens on General
         showWindow(settings)
     }
 

@@ -23,7 +23,7 @@ enum Mascot: String, CaseIterable {
         }
     }
 
-    static let cell = 3.0                       // one sprite pixel, in `Layout.size`'s points
+    static let cell = 4.0                       // one sprite pixel, in `Layout.size`'s points
     static let columns = 22, rows = 16          // every pose, drawn facing right
     static let size = CGSize(width: Double(columns + 2) * cell, height: Double(rows + 2) * cell)   // with room for the outline
 
@@ -670,7 +670,7 @@ struct MascotView: View {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: still || !moving)) { context in
                 figure.onChange(of: context.date) { old, new in
                     // Only the pointer in the strip just above the shelf calls it over.
-                    let above = pointer().flatMap { $0.y < 0 && $0.y > -60 && $0.x > 0 && $0.x < Layout.size.width ? Double($0.x) : nil }
+                    let above = pointer().flatMap { $0.y < 0 && $0.y > -(Mascot.size.height + 6) && $0.x > 0 && $0.x < Layout.size.width ? Double($0.x) : nil }
                     pet.step(new.timeIntervalSince(old), pointer: above)
                 }
             }
