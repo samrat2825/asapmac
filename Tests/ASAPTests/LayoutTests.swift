@@ -38,6 +38,13 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.99, y: 0.95))].title, "Screenshot")
     }
 
+    func testTileIDsAreUnique() {   // the pad tells tiles apart by them
+        for scroll in [0, 150, Layout.maxShelfScroll] {
+            let ids = Layout.zones(buttons: Layout.row, shelfScroll: scroll).map(\.id)
+            XCTAssertEqual(Set(ids).count, ids.count)
+        }
+    }
+
     func testTimerListRows() {
         XCTAssertEqual(Layout.timerChoice(at: CGPoint(x: 0.2, y: 0.9), custom: 30), .start(15))
         XCTAssertEqual(Layout.timerChoice(at: CGPoint(x: 0.2, y: 0.4), custom: 30), .start(40))

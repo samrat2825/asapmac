@@ -15,6 +15,7 @@ struct Zone {
     let frame: CGRect
 
     var isVertical: Bool { rect.height > rect.width }
+    var id: String { "\(kind)" }
 }
 
 enum TimerChoice: Equatable { case start(Int), less, more }

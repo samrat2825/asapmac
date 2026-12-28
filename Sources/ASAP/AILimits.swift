@@ -1,5 +1,26 @@
 import SwiftUI
 
+/// A ring that fills from empty when its number arrives.
+private struct SweptRing: View {
+    let part: Double
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        Circle().trim(from: 0, to: shown || still ? part : 0).stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+            .onAppear { withAnimation(.easeOut(duration: 0.5)) { shown = true } }
+    }
+}
+
+/// The placeholders breathe while the numbers are on their way.
+private struct Pulse: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        if still { content }
+        else { content.phaseAnimator([1, 0.4]) { view, opacity in view.opacity(opacity) } animation: { _ in .easeInOut(duration: 0.7) } }
+    }
+}
+
 /// What is left of the subscriptions' limits, on a card under the notch. Claude's from Claude Code's own `/usage`,
 /// ChatGPT's from the `codex` tool inside its app. Neither asks a model, so looking costs nothing.
 // shortcut: ChatGPT reports the limits of its coding agent (Codex); it offers none for ordinary chats.
@@ -239,6 +260,7 @@ struct AILimitsView: View {
             Capsule().fill(.white.opacity(0.1)).frame(width: 56, height: 10)
         }
         .frame(width: width, alignment: .leading)
+        .modifier(Pulse())
         .accessibilityElement(children: .ignore)
     }
 
@@ -247,7 +269,7 @@ struct AILimitsView: View {
             HStack(spacing: 8) {
                 ZStack {
                     Circle().stroke(.white.opacity(0.2), lineWidth: 3)
-                    Circle().trim(from: 0, to: Double(window.left) / 100).stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                    SweptRing(part: Double(window.left) / 100)
                     Text("\(window.left)").font(.system(size: 12, weight: .bold)).monospacedDigit()
                 }
                 .frame(width: 38, height: 38)

@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import LocalAuthentication
 import Security
 import SwiftUI
@@ -137,6 +138,34 @@ private extension Color {
 }
 
 /// The saved cards. They live in the login Keychain and nowhere else.
+/// The saved cards, encrypted to a Secure Enclave key that only Touch ID or the login password unlocks.
+/// The login Keychain can't offer that here: it asks for its password again after every rebuild.
+struct SealedCards: Codable {
+    var key: Data          // the enclave's handle to the private key: useless on any other Mac
+    var ephemeral: Data
+    var box: Data
+
+    static let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("ASAP/cards.sealed")
+
+    /// Needs only the public half, so saving never prompts.
+    static func seal(_ data: Data, to key: P256.KeyAgreement.PublicKey, handle: Data) throws -> SealedCards {
+        let once = P256.KeyAgreement.PrivateKey()
+        let secret = try once.sharedSecretFromKeyAgreement(with: key)
+        guard let box = try AES.GCM.seal(data, using: symmetric(secret)).combined else { throw CryptoKitError.incorrectParameterSize }
+        return SealedCards(key: handle, ephemeral: once.publicKey.rawRepresentation, box: box)
+    }
+
+    func open(_ agree: (P256.KeyAgreement.PublicKey) throws -> SharedSecret) throws -> Data {
+        let secret = try agree(P256.KeyAgreement.PublicKey(rawRepresentation: ephemeral))
+        return try AES.GCM.open(AES.GCM.SealedBox(combined: box), using: Self.symmetric(secret))
+    }
+
+    private static func symmetric(_ secret: SharedSecret) -> SymmetricKey {
+        secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data("ASAP.cards".utf8), sharedInfo: Data(), outputByteCount: 32)
+    }
+}
+
 @Observable final class CardStore {
     static let shared = CardStore()
     private(set) var cards: [PaymentCard] = []
@@ -153,19 +182,62 @@ private extension Color {
     private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                                kSecAttrService as String: "MacPad.cards", kSecAttrAccount as String: "cards"]
 
-    /// Off the main thread: a Keychain prompt there would stall the event tap.
+    /// Off the main thread: a prompt there would stall the event tap.
     func load() {
-        guard !loaded else { return }
+        guard !loaded, !authenticating else { return }
+        authenticating = true   // keeps the screen up while the prompt has the focus
+        problem = nil
         DispatchQueue.global(qos: .userInitiated).async {
-            var out: CFTypeRef?
-            let status = SecItemCopyMatching(Self.query.merging([kSecReturnData as String: true]) { a, _ in a } as CFDictionary, &out)
-            let cards = status == errSecItemNotFound ? [] : (out as? Data).flatMap { try? JSONDecoder().decode([PaymentCard].self, from: $0) }
+            let result = Result { try Self.read() }
             DispatchQueue.main.async {
-                guard !self.loaded else { return }
-                if let cards { self.cards = cards; self.loaded = true; self.problem = nil; self.addTestCardsIfAsked() }
-                else { self.problem = "The saved cards could not be read from the Keychain (\(status))." }
+                self.authenticating = false
+                switch result {
+                case .success(let found):
+                    self.cards = found.cards
+                    self.loaded = true
+                    if found.old { _ = self.write(found.cards) }   // moves them behind Touch ID; the Keychain copy is left alone
+                    self.addTestCardsIfAsked()
+                case .failure(let error):
+                    self.problem = "Your cards weren't unlocked. Close Cards and open it again to retry.\n\(error.localizedDescription)"
+                }
             }
         }
+    }
+
+    /// `old` when they came from the Keychain, where earlier versions kept them.
+    private static func read() throws -> (cards: [PaymentCard], old: Bool) {
+        if SecureEnclave.isAvailable, FileManager.default.fileExists(atPath: SealedCards.file.path) {
+            let sealed = try JSONDecoder().decode(SealedCards.self, from: Data(contentsOf: SealedCards.file))
+            let context = LAContext()
+            context.localizedReason = "unlock your saved cards"
+            let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: sealed.key, authenticationContext: context)
+            let data = try sealed.open { try key.sharedSecretFromKeyAgreement(with: $0) }
+            return (try JSONDecoder().decode([PaymentCard].self, from: data), false)
+        }
+        var out: CFTypeRef?
+        let status = SecItemCopyMatching(query.merging([kSecReturnData as String: true]) { a, _ in a } as CFDictionary, &out)
+        if status == errSecItemNotFound { return ([], false) }
+        guard status == errSecSuccess, let data = out as? Data else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+        return (try JSONDecoder().decode([PaymentCard].self, from: data), true)
+    }
+
+    private static func seal(_ data: Data) throws {
+        let handle: Data, publicKey: P256.KeyAgreement.PublicKey
+        if let old = try? Data(contentsOf: SealedCards.file) {
+            handle = try JSONDecoder().decode(SealedCards.self, from: old).key
+            publicKey = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: handle).publicKey
+        } else {
+            var error: Unmanaged<CFError>?
+            guard let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+                                                               [.privateKeyUsage, .userPresence], &error) else {
+                throw error!.takeRetainedValue() as Error
+            }
+            let key = try SecureEnclave.P256.KeyAgreement.PrivateKey(accessControl: access)
+            (handle, publicKey) = (key.dataRepresentation, key.publicKey)
+        }
+        let sealed = try SealedCards.seal(data, to: publicKey, handle: handle)
+        try FileManager.default.createDirectory(at: SealedCards.file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(sealed).write(to: SealedCards.file, options: .atomic)
     }
 
     /// The payment industry's published test numbers: they pass the checks and are nobody's card.
@@ -182,13 +254,18 @@ private extension Color {
         if !missing.isEmpty { _ = write(cards + missing) }
     }
 
-    /// False when the Keychain refused; the list is then left as it was.
+    /// False when it could not be saved; the list is then left as it was.
     private func write(_ new: [PaymentCard]) -> Bool {
         guard loaded, let data = try? JSONEncoder().encode(new) else { return false }
-        var status = SecItemUpdate(Self.query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecItemNotFound { status = SecItemAdd(Self.query.merging([kSecValueData as String: data]) { a, _ in a } as CFDictionary, nil) }
-        if status == errSecSuccess { cards = new }
-        return status == errSecSuccess
+        if SecureEnclave.isAvailable {
+            guard (try? Self.seal(data)) != nil else { return false }
+        } else {   // a Mac without an enclave stays on the Keychain
+            var status = SecItemUpdate(Self.query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+            if status == errSecItemNotFound { status = SecItemAdd(Self.query.merging([kSecValueData as String: data]) { a, _ in a } as CFDictionary, nil) }
+            guard status == errSecSuccess else { return false }
+        }
+        cards = new
+        return true
     }
 
     func save(_ card: PaymentCard) -> Bool {
@@ -361,11 +438,11 @@ struct CardsView: View {
                     }
                     .position(x: width / 2, y: 356)
                 } else {
-                    Button { store.toggleDetails() } label: { Text("press  ␣ space  to show details").font(.system(size: 13)) }
+                    Button { store.toggleDetails() } label: { Text("press  ␣ space  to show details").font(Theme.font(13)) }
                         .buttonStyle(.plain).position(x: width / 2, y: 358)
                 }
             } else {
-                Text(store.problem ?? "No cards yet. Choose “Add Cards”.").font(.system(size: 16)).foregroundStyle(.gray)
+                Text(store.problem ?? "No cards yet. Choose “Add Cards”.").font(Theme.font(16)).foregroundStyle(.gray)
                     .multilineTextAlignment(.center).frame(width: width - 60)
             }
         }
@@ -379,7 +456,7 @@ struct CardsView: View {
     }
 
     private func pill(_ title: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Text(title).font(.system(size: 12, weight: .semibold)).padding(.horizontal, 10).frame(height: 24).background(.white.opacity(0.16), in: Capsule()) }
+        Button(action: act) { Text(title).font(Theme.font(12, .semibold)).padding(.horizontal, 10).frame(height: 24).background(.white.opacity(0.16), in: Capsule()) }
             .buttonStyle(.plain)
     }
 }
@@ -395,15 +472,18 @@ struct CardForm: View {
     @FocusState private var typing: Bool
     private let editing: Bool
     private let done: () -> Void
+    private let k: CGFloat
 
-    init(editing card: PaymentCard?, done: @escaping () -> Void) {
+    init(editing card: PaymentCard?, k: CGFloat = 1, done: @escaping () -> Void) {
         _card = State(initialValue: card ?? PaymentCard())
         _number = State(initialValue: card?.number ?? "")
         editing = card != nil
         self.done = done
+        self.k = k
     }
 
     var body: some View {
+        FormCard(k: k, saveTitle: "Save Card", canSave: !card.number.isEmpty, done: done, save: save) {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 7) {
                 field(TextField("Card number", text: $number)).focused($typing)
@@ -427,7 +507,7 @@ struct CardForm: View {
                 }
                 HStack(spacing: 7) {
                     ColorPicker("Card colour", selection: Binding(get: { card.colors[0] }, set: { card.color = PaymentCard.hex(NSColor($0)) }), supportsOpacity: false)
-                        .font(.system(size: 12))
+                        .font(Theme.font(12))
                     Spacer(minLength: 0)
                     chip("Bank colour", card.color == nil) { card.color = nil }
                 }
@@ -437,30 +517,22 @@ struct CardForm: View {
             VStack(spacing: 10) {
                 CardFace(card: card, reveal: true).scaleEffect(0.5).frame(width: CardFace.size.width / 2, height: CardFace.size.height / 2)
                     .accessibilityLabel("Preview")
-                Text(error ?? (card.expired() ? "This card has expired." : "Kept in your Mac’s Keychain."))
-                    .font(.system(size: 11)).foregroundStyle(error == nil ? Color.gray : .red)
+                Text(error ?? (card.expired() ? "This card has expired." : "Encrypted and kept on this Mac."))
+                    .font(Theme.font(11)).foregroundStyle(error == nil ? Color.gray : .red)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if editing {
                     chip(removing ? "Confirm delete" : "Delete card", removing) {
                         if !removing { removing = true }
                         else if store.remove(card.id) { done() }
-                        else { error = "The Keychain did not delete it." }
+                        else { error = "It could not be deleted." }
                     }
-                }
-                HStack(spacing: 6) {
-                    Button("Cancel", action: done).keyboardShortcut(.cancelAction)
-                    Button("Save Card", action: save).keyboardShortcut(.defaultAction).disabled(card.number.isEmpty)
                 }
             }
             .frame(width: 164)
         }
-        .padding(13)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.black.opacity(0.92), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .foregroundStyle(.white)
-        .environment(\.colorScheme, .dark)
-        .onExitCommand(perform: done)
+        .padding(.horizontal, 13).padding(.vertical, 16)
+        }
         .onAppear {
             store.load()
             // Once the flip is over and the panel takes keys.
@@ -468,17 +540,17 @@ struct CardForm: View {
         }
     }
 
-    private func field<F: View>(_ f: F) -> some View { f.textFieldStyle(.roundedBorder).font(.system(size: 12)) }
+    private func field<F: View>(_ f: F) -> some View { f.field(size: 12, height: 32) }
     private func menu<V: Hashable>(_ title: String, _ selection: Binding<V>, @ViewBuilder _ choices: () -> some View) -> some View {
         HStack(spacing: 7) {
-            Text(title).font(.system(size: 12)).frame(width: 52, alignment: .leading)
+            Text(title).font(Theme.font(12)).frame(width: 52, alignment: .leading)
             Picker(title, selection: selection, content: choices).labelsHidden().pickerStyle(.menu).controlSize(.small)
         }
     }
 
     private func chip(_ title: String, _ on: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Text(title).font(.system(size: 11, weight: on ? .semibold : .regular)).lineLimit(1).padding(.horizontal, 8).frame(height: 20)
+            Text(title).font(Theme.font(11, on ? .semibold : .regular)).lineLimit(1).padding(.horizontal, 8).frame(height: 20)
                 .background(on ? Color.accentColor : Color.white.opacity(0.14), in: Capsule())
         }
         .buttonStyle(.plain)
@@ -490,6 +562,6 @@ struct CardForm: View {
         var card = card
         card.expiry = PaymentCard.expiry(card.expiry)!
         // The card just saved comes back to the front of the stack.
-        if store.save(card) { store.selected = store.cards.firstIndex { $0.id == card.id } ?? 0; done() } else { error = store.problem ?? "The Keychain did not save it. Try again." }
+        if store.save(card) { store.selected = store.cards.firstIndex { $0.id == card.id } ?? 0; done() } else { error = store.problem ?? "It could not be saved. Try again." }
     }
 }

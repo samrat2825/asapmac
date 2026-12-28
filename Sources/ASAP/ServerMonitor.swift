@@ -30,108 +30,91 @@ import SwiftUI
     }
 }
 
-/// A notch card with polling confined to the lifetime of the visible card.
+struct ServerStatus: Equatable {
+    var reading: ServerReading?
+    var updated: Date?
+    var error: String?
+    var refreshing = false   // asked for by hand, no answer yet
+}
+
+/// A notch card listing every server, with polling confined to the lifetime of the visible card.
 @Observable final class ServerMonitor {
     private(set) var open = false
-    private(set) var profile: ServerProfile?
-    private(set) var reading: ServerReading?
-    private(set) var status = ""
-    private(set) var updated: Date?
-    private(set) var refreshing = false
-    private(set) var failed = false
-    @ObservationIgnored private var panel = NotchPanel(size: CGSize(width: 310, height: 240), drop: 16, fitted: true)
-    @ObservationIgnored private var task: Task<Void, Never>?
+    private(set) var profiles: [ServerProfile] = []   // fixed while open: changing Settings closes the card
+    private(set) var status: [UUID: ServerStatus] = [:]
+    @ObservationIgnored private var panel: NotchPanel?
+    @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var hidden = false
     @ObservationIgnored var onClose: () -> Void = {}
-
-    var count: Int { ServerStore.shared.profiles.count }
 
     func toggle() {
         if open { close(); return }
         open = true
         hidden = false
-        let profiles = ServerStore.shared.profiles
-        let selected = UserDefaults.standard.string(forKey: "serverMonitor.selected")
-        choose(profiles.first { $0.id.uuidString == selected } ?? profiles.first)
-        panel.show { ServerMonitorView(model: self) }
+        profiles = ServerStore.shared.profiles
+        status = [:]
+        panel = NotchPanel(size: CGSize(width: ServerCard.width, height: ServerCard.height(profiles.count)), drop: 16, fitted: true)
+        show()
+        start()
     }
 
     func close() {
         guard open else { return }
         open = false
         stop()
-        panel.hide()
+        panel?.hide()
         onClose()
     }
 
-    func contains(_ point: NSPoint) -> Bool { panel.contains(point) }
+    func contains(_ point: NSPoint) -> Bool { panel?.contains(point) == true }
 
     func setHidden(_ on: Bool) {
         guard open, hidden != on else { return }
         hidden = on
-        if on { stop(); panel.hide() }
-        else { panel.show { ServerMonitorView(model: self) }; start() }
+        if on { stop(); panel?.hide() }
+        else { show(); start() }
     }
 
-    func step(_ direction: Int) {
-        let profiles = ServerStore.shared.profiles
-        guard !profiles.isEmpty else { choose(nil); return }
-        let i = profiles.firstIndex { $0.id == profile?.id } ?? 0
-        choose(profiles[(i + direction + profiles.count) % profiles.count])
-    }
-
-    private func choose(_ next: ServerProfile?) {
+    func refresh() {
         stop()
-        profile = next
-        reading = nil
-        updated = nil
-        failed = false
-        status = next == nil ? "Add a server in Settings → Servers." : "Connecting…"
-        if let next { UserDefaults.standard.set(next.id.uuidString, forKey: "serverMonitor.selected") }
+        for id in status.keys { status[id]?.refreshing = true }   // the rows say "Updating…" until the answer
         start()
     }
 
+    private func show() { panel?.show { ServerMonitorView(model: self) } }
+
     private func stop() {
         generation = UUID()
-        task?.cancel()
-        task = nil
-        refreshing = false
+        tasks.forEach { $0.cancel() }
+        tasks = []
     }
 
-    func refresh() { stop(); start() }
-
     private func start() {
-        guard open, !hidden, task == nil, let profile else { return }
+        guard open, !hidden, tasks.isEmpty else { return }
         let version = generation
-        task = Task { @MainActor [weak self] in
-            let token: String
-            do { token = profile.source == .prometheus ? try ServerSecrets.read(profile.id) : "" }
-            catch {
-                guard let self, self.generation == version else { return }
-                self.status = error.localizedDescription
-                self.failed = true
-                self.task = nil
-                return
-            }
-            while !Task.isCancelled {
-                guard let self, self.generation == version else { return }
-                self.refreshing = true
-                do {
-                    let next = try await ServerClient.read(profile, token: token)
-                    guard !Task.isCancelled, self.generation == version else { return }
-                    self.reading = next
-                    self.updated = Date()
-                    self.status = "Online"
-                    self.failed = false
-                } catch {
-                    guard !Task.isCancelled, self.generation == version else { return }
-                    self.status = error.localizedDescription
-                    self.failed = true
+        tasks = profiles.map { profile in
+            Task { @MainActor [weak self] in
+                let token: String
+                do { token = profile.source == .prometheus ? try ServerSecrets.read(profile.id) : "" }
+                catch {
+                    guard let self, self.generation == version else { return }
+                    self.status[profile.id, default: ServerStatus()].error = error.localizedDescription
+                    return
                 }
-                self.refreshing = false
-                do { try await Task.sleep(nanoseconds: UInt64(profile.interval) * 1_000_000_000) }
-                catch { return }
+                while !Task.isCancelled {
+                    do {
+                        let reading = try await ServerClient.read(profile, token: token)
+                        guard let self, !Task.isCancelled, self.generation == version else { return }
+                        self.status[profile.id] = ServerStatus(reading: reading, updated: Date())
+                    } catch {
+                        guard let self, !Task.isCancelled, self.generation == version else { return }
+                        self.status[profile.id, default: ServerStatus()].error = error.localizedDescription
+                        self.status[profile.id]?.refreshing = false
+                    }
+                    do { try await Task.sleep(nanoseconds: UInt64(profile.interval) * 1_000_000_000) }
+                    catch { return }
+                }
             }
         }
     }
@@ -141,77 +124,134 @@ struct ServerMonitorView: View {
     var model: ServerMonitor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 7) {
-                Image(systemName: "server.rack").foregroundStyle(.cyan)
-                Text(model.profile?.title ?? "Server Monitor").font(.headline).lineLimit(1)
-                Spacer(minLength: 2)
-                if model.count > 1 {
-                    Button { model.step(-1) } label: { Image(systemName: "chevron.left") }.accessibilityLabel("Previous server")
-                    Button { model.step(1) } label: { Image(systemName: "chevron.right") }.accessibilityLabel("Next server")
-                }
-                if model.profile != nil {
-                    Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                        .disabled(model.refreshing).accessibilityLabel("Refresh server")
-                }
-                Button { model.close() } label: { Image(systemName: "xmark.circle.fill") }.accessibilityLabel("Close server monitor")
-            }.buttonStyle(.plain)
-            if let profile = model.profile {
-                HStack {
-                    Text(profile.source.title).font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    if model.refreshing { ProgressView().controlSize(.mini) }
-                    Text(model.failed ? "Unavailable" : model.reading == nil ? "Connecting" : "Online")
-                        .font(.caption).foregroundStyle(model.failed ? Color.orange : model.reading == nil ? Color.secondary : Color.green)
-                }
-                metric("CPU", symbol: "cpu", percent: model.reading?.cpu, detail: nil, color: .cyan)
-                metric("Memory", symbol: "memorychip", percent: model.reading?.memoryPercent,
-                       detail: model.reading.map { bytes($0.memoryUsed) + " / " + bytes($0.memoryTotal) }, color: .purple)
-                metric("Disk", symbol: "internaldrive", percent: model.reading?.diskPercent,
-                       detail: model.reading.map { bytes($0.diskUsed) + " / " + bytes($0.diskTotal) }, color: .mint)
-                Spacer(minLength: 0)
-                if model.failed {
-                    Text((model.reading == nil ? "" : "Last reading · ") + model.status)
-                        .font(.caption2).foregroundStyle(.orange).lineLimit(3)
+        ServerCard(profiles: model.profiles, status: model.status) { model.refresh() }
+    }
+}
+
+/// Figma's "Servers" card: a row per server with CPU, memory and disk rings.
+struct ServerCard: View {
+    let profiles: [ServerProfile]
+    let status: [UUID: ServerStatus]
+    let refresh: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var still
+    private static let visible = 4   // more servers scroll
+    static let width = 455.0
+    static func height(_ count: Int) -> CGFloat { CGFloat(87 + 86 * min(max(count, 1), visible)) }
+
+    private static let grey = Color(white: 0xA3 / 255), faint = Color(white: 0x8E / 255)
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 4) {
+                SVGIcon(name: "servers-server")
+                Text("Servers").font(Theme.font(16, .medium)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button(action: refresh) { refreshIcon.frame(width: 20, height: 20).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).disabled(profiles.isEmpty).accessibilityLabel("Refresh servers")
+            }.frame(height: 24)
+            VStack(alignment: .trailing, spacing: 16) {
+                if profiles.isEmpty {
+                    Text("Add a server in Settings → Servers.").font(Theme.font(12)).foregroundStyle(Self.faint)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    HStack {
-                        if let updated = model.updated { Text("Updated \(updated, style: .time)") }
-                        else { Text("Waiting for metrics…") }
-                        Spacer()
-                        Text("Every \(profile.interval)s")
-                    }.font(.caption2).foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        column("CPU", icon: "servers-cpu")
+                        column("Memory", icon: "servers-memory")
+                        column("Disks", icon: "servers-disk")
+                    }.frame(height: 20)
+                    if profiles.count > Self.visible { ScrollView { rows }.scrollIndicators(.never) } else { rows }
                 }
-            } else {
-                Spacer()
-                Text(model.status).foregroundStyle(.secondary).font(.callout)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                Spacer()
             }
+            .padding(12)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Color(white: 0x11 / 255), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .padding(12)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .foregroundStyle(.white)
-        .background(.black, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(.black, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .environment(\.colorScheme, .dark)
     }
 
-    private func metric(_ title: String, symbol: String, percent: Double?, detail: String?, color: Color) -> some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 5) {
-                Image(systemName: symbol).foregroundStyle(color)
-                Text(title)
-                Spacer()
-                if let detail { Text(detail).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) }
-                Text(percent.map { "\(Int($0.rounded()))%" } ?? "–").monospacedDigit()
-            }.font(.caption)
-            ProgressView(value: min(max((percent ?? 0) / 100, 0), 1))
-                .tint(color)
-                .accessibilityLabel(title)
-                .accessibilityValue(percent.map { "\(Int($0.rounded())) percent" } ?? "Not available")
+    /// Turns while an asked-for reading is on its way.
+    private var refreshIcon: some View {
+        let turning = !still && status.values.contains { $0.refreshing }
+        return TimelineView(.animation(paused: !turning)) { clock in
+            SVGIcon(name: "servers-refresh")
+                .rotationEffect(.degrees(turning ? clock.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360 : 0))
         }
     }
 
-    private func bytes(_ value: Double) -> String {
-        // ByteCountFormatter's decimal units match most cloud dashboards.
-        ByteCountFormatter.string(fromByteCount: Int64(min(max(value, 0), Double(Int64.max / 2))), countStyle: .file)
+    private func column(_ title: String, icon: String) -> some View {
+        HStack(spacing: 4) {
+            SVGIcon(name: icon)
+            Text(title).font(Theme.font(14, .medium)).foregroundStyle(Self.grey)
+        }.frame(width: 80)
+    }
+
+    private var rows: some View {
+        VStack(spacing: 0) {
+            ForEach(profiles) { profile in
+                row(profile, status[profile.id] ?? ServerStatus())
+                if profile.id != profiles.last?.id {
+                    Theme.outline.frame(height: 1).padding(.top, 12).padding(.bottom, 16)
+                }
+            }
+        }
+    }
+
+    private func row(_ profile: ServerProfile, _ s: ServerStatus) -> some View {
+        let failed = s.error != nil
+        let time = s.updated.map { $0.formatted(date: .omitted, time: .shortened) }
+        let note = s.refreshing ? "Updating…" : failed ? "Unavailable" + (time.map { " · last \($0)" } ?? "")
+            : time.map { "Last Update \($0)(\(profile.interval)s)" } ?? "Connecting…"
+        return HStack(alignment: .top, spacing: 0) {
+            HStack(alignment: .top, spacing: 4) {
+                Circle().fill(failed ? .orange : s.reading == nil ? Self.faint : Color(red: 0x35 / 255, green: 0xC7 / 255, blue: 0x59 / 255))
+                    .overlay { if !failed && s.reading != nil { Circle().strokeBorder(Color(red: 0xBE / 255, green: 0xE9 / 255, blue: 0xDA / 255)) } }
+                    .frame(width: 10, height: 10).padding(3)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(profile.title).font(Theme.font(20, .medium)).lineLimit(1)
+                        .minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true).frame(height: 16)
+                    Text(note).font(Theme.font(10)).foregroundStyle(Self.faint).lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+            .frame(width: 126, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            if let error = s.error, s.reading == nil {
+                Text(error).font(Theme.font(10)).foregroundStyle(.orange).lineLimit(3).multilineTextAlignment(.center)
+                    .frame(width: 256, height: 38)
+            } else {
+                HStack(alignment: .top, spacing: 8) {
+                    ring("CPU", s.reading?.cpu, detail: nil)
+                    ring("Memory", s.reading?.memoryPercent,
+                         detail: s.reading.map { String(format: "%.2f/%.2f GB", $0.memoryUsed / 1e9, $0.memoryTotal / 1e9) })
+                    ring("Disk", s.reading?.diskPercent, detail: s.reading.map { String(format: "%.0fGB", $0.diskTotal / 1e9) })
+                }
+                .opacity(failed ? 0.5 : 1)
+            }
+        }
+        .frame(height: 57, alignment: .top)
+        .help(s.error ?? "")
+    }
+
+    private func ring(_ name: String, _ percent: Double?, detail: String?) -> some View {
+        VStack(spacing: 4) {
+            ZStack {
+                Circle().stroke(Color(white: 0x35 / 255), lineWidth: 4)
+                Circle().trim(from: 0, to: min(max((percent ?? 0) / 100, 0), 1))
+                    .stroke(Color(white: 0xF8 / 255), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(still ? nil : .smooth(duration: 0.4), value: percent)
+                Text(percent.map { "\(Int($0.rounded()))" } ?? "–").font(Theme.font(12, .bold)).monospacedDigit()
+            }
+            .padding(2).frame(width: 38, height: 38)
+            Text(detail ?? " ").font(Theme.font(10, .medium)).foregroundStyle(Self.faint).lineLimit(1).minimumScaleFactor(0.7).frame(height: 15)
+        }
+        .frame(width: 80)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(percent.map { "\(Int($0.rounded())) percent" + (detail.map { ", \($0)" } ?? "") } ?? "Not available")
     }
 }

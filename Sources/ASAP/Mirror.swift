@@ -90,6 +90,7 @@ struct MirrorView: View {
     static let size = CGSize(width: 471, height: 280)
 
     var camera: Camera
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         ZStack {
@@ -97,10 +98,12 @@ struct MirrorView: View {
             if let frame = camera.frame {
                 Color.clear.overlay(Image(decorative: frame, scale: 1).resizable().scaledToFill().scaleEffect(x: -1))   // as in a mirror
                     .clipped()
+                    .transition(.opacity)
             } else {
                 Text(camera.problem ?? "Starting camera…").font(.callout).multilineTextAlignment(.center).padding()
             }
         }
+        .animation(still ? nil : .easeOut(duration: 0.25), value: camera.frame == nil)
         .foregroundStyle(.white)
         .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
         .contentShape(Rectangle())

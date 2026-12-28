@@ -54,6 +54,7 @@ final class Controller {
     private var scrollFrom: [Int32: Double] = [:]   // where each finger was when the second one joined
     private var scrollX = 0.0
     private var scrollIDs: Set<Int32> = []
+    private var stretchBack: Timer?          // lets go of the shelf after it is pulled past an end
     private var scrollWay = 1.0              // the way the fingers last moved the row, for the coasting after them
     private var lastScroll = Date.distantPast
     private var gameTimer: Timer?
@@ -188,7 +189,7 @@ final class Controller {
                 return nil
             case 123 where state.screen == .cards && plain: CardStore.shared.step(-1); return nil
             case 124 where state.screen == .cards && plain: CardStore.shared.step(1); return nil
-            case 53 where state.screen != .notes: turnBack(); return nil   // esc; under notes it is the slide show's
+            case 53 where state.screen != .notes || plain || keyHeld: turnBack(); return nil   // esc, as the exit pill says
             default: break
             }
         }
@@ -243,7 +244,15 @@ final class Controller {
     }
 
     private func scrollShelf(by points: Double) {
-        let to = min(max(state.shelfScroll + points, 0), Layout.maxShelfScroll)
+        let wanted = state.shelfScroll + points
+        let to = min(max(wanted, 0), Layout.maxShelfScroll)
+        if to != wanted, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {   // past an end: it gives a little, then returns
+            state.stretch = min(max(state.stretch + (to - wanted) * 0.25, -18), 18)
+            stretchBack?.invalidate()
+            stretchBack = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { [weak self] _ in
+                withAnimation(.spring(duration: 0.3, bounce: 0.3)) { self?.state.stretch = 0 }
+            }
+        }
         if to != state.shelfScroll { state.shelfScroll = to; refreshZones(); onTried?(.scroll) }
     }
 
@@ -441,7 +450,7 @@ final class Controller {
     private func openGame() {
         openScreen()
         gameTouched = true   // the finger that pressed the button does not also jump
-        turn { [weak self] in self?.state.game = Runner(best: UserDefaults.standard.integer(forKey: "runner.best")) }
+        turn(settle: true) { [weak self] in self?.state.game = Runner(best: UserDefaults.standard.integer(forKey: "runner.best")) }
         var last = Date()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             let now = Date()
@@ -454,12 +463,12 @@ final class Controller {
     }
 
     private func flip(to screen: PadScreen) {
-        turn { [weak self] in self?.state.screen = screen }
+        turn(settle: true) { [weak self] in self?.state.screen = screen }
     }
 
     /// Turns the pad over: half a turn out, the other face half a turn in. The pad counts as busy from the start,
     /// so letting go of the key or Esc half way through is handled like the screen it is turning to.
-    private func turn(_ swap: @escaping () -> Void, landed: @escaping () -> Void = {}) {
+    private func turn(settle: Bool = false, _ swap: @escaping () -> Void, landed: @escaping () -> Void = {}) {
         flips += 1
         let turn = flips
         let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -473,7 +482,8 @@ final class Controller {
             overlay.show()
             DispatchQueue.main.async {
                 guard turn == self.flips else { return }
-                withAnimation(.easeOut(duration: halfTurn)) { self.state.flip = 0 }
+                // Turning back stays flat: the pad may be hidden as soon as it lands.
+                withAnimation(settle ? .spring(duration: 0.3, bounce: 0.25) : .easeOut(duration: halfTurn)) { self.state.flip = 0 }
                 self.state.turning = false
                 self.overlay.setTyping(self.state.formUp)
                 DispatchQueue.main.asyncAfter(deadline: .now() + halfTurn) { if turn == self.flips { landed() } }
@@ -557,6 +567,9 @@ final class Controller {
         cover()
         overlay.hide()
         dropTouches()
+        state.ending = nil
+        stretchBack?.invalidate()
+        state.stretch = 0
         pressed = false
         swipeFrom = nil
         state.page = 0
@@ -630,7 +643,7 @@ final class Controller {
         if !music.open && !was && pad.count < 2 { return false }
         if let d = gesture.feed(pad) {
             run(d > 0 ? .next : .previous)
-            if !music.open { flash(d > 0 ? "Next ⏭" : "Previous ⏮") }
+            if !music.open { flash(d > 0 ? "Next ⏭" : "Previous ⏮", from: d > 0 ? 40 : -40) }
         }
         if gesture.still == nil { holdTimer?.invalidate(); holdTimer = nil }   // moved, lifted or a second finger
         else if holdTimer == nil {
@@ -712,6 +725,7 @@ final class Controller {
         if state.timerMenu || state.busy { return }   // that button just opened the list or another screen
         if zonesStale && down.isEmpty { refreshZones() }
         var driven: Set<Dial> = []
+        let lit = state.activeZone
         for t in down.sorted(by: { $0.id < $1.id }) {
             let p = CGPoint(x: Double(t.x), y: Double(t.y))
             let zone = active[t.id] ?? Layout.zone(in: zones, at: p)
@@ -732,12 +746,22 @@ final class Controller {
             }
         }
         if down.isEmpty { state.finger = nil; state.activeZone = nil }
+        // A tick as one finger crosses into another tile. Several take turns being the lit one.
+        else if down.count == 1, let lit, state.activeZone != lit { tick(.alignment) }
+    }
+
+    private func tick(_ pattern: NSHapticFeedbackManager.FeedbackPattern) {
+        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 
     private func setLevel(_ s: Dial, _ v: Double) {
         onTried?(.slide)
         // A resting finger wavers: the screen shows that, the ear does not, so brightness takes a wider step.
-        if abs(v - (state.levels[s] ?? -1)) >= (s == .brightness ? 0.012 : 0.005) || ((v == 0 || v == 1) && v != state.levels[s]) { state.levels[s] = v; Actions.setLevel(s, v) }
+        if abs(v - (state.levels[s] ?? -1)) >= (s == .brightness ? 0.012 : 0.005) || ((v == 0 || v == 1) && v != state.levels[s]) {
+            if v == 0 || v == 1 { tick(.levelChange) }
+            state.levels[s] = v
+            Actions.setLevel(s, v)
+        }
     }
 
     func setDrawing(_ on: Bool) {
@@ -772,21 +796,34 @@ final class Controller {
             // A stroke that the earlier ones would not recognise teaches nothing: ask for it again.
             let earlier = Shapes.templates([Gesture(name: "", action: .undo, samples: samples)])
             if !samples.isEmpty, (Shapes.recognize(stroke, templates: earlier)?.score ?? 0) < Shapes.minScore {
+                leave(matched: false)
+                state.messageFrom = 0
                 state.message = "Different shape, draw it again \(samples.count + 1)/3"
                 return
             }
+            leave(matched: true)
+            state.messageFrom = 0
             state.recording = samples + [stroke]
             state.message = samples.count == 2 ? "Now name it in Settings" : "Draw it \(samples.count + 2)/3"
             return
         }
         guard let r = Shapes.recognize(stroke, templates: Shapes.templates(Store.shared.config.gestures)) else { return }
         diag("shape \(r.template.name) \(r.score)")
+        leave(matched: r.score >= Shapes.minScore)
         guard r.score >= Shapes.minScore else { flash("?"); return }
         flash(r.template.name)
         run(r.template.action)
     }
 
-    private func flash(_ text: String) {
+    /// The line stays a moment to show how it went.
+    private func leave(matched: Bool) {
+        let end = StrokeEnd(points: stroke, matched: matched)
+        state.ending = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in if self?.state.ending == end { self?.state.ending = nil } }
+    }
+
+    private func flash(_ text: String, from side: Double = 0) {
+        state.messageFrom = side
         state.message = text
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in if self?.state.message == text { self?.state.message = nil } }
     }

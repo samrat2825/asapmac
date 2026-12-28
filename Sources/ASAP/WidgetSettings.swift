@@ -14,29 +14,34 @@ struct WidgetsTab: View {
     private var chosenWidget: WebWidget? { chosen.flatMap { WebWidget.load(Widgets.folder.appending(path: $0)) } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ColorWidgetRow(controller: controller)
-            Divider().padding(.vertical, 6)
-            Text("Your own numbers and graphs, on the shelf after the built-in buttons.").foregroundStyle(.secondary)
-            List(files, id: \.self, selection: $selected) { file in
-                HStack {
-                    Image(systemName: "chart.xyaxis.line")
-                    Text((file as NSString).deletingPathExtension)
-                    Spacer()
-                    if !file.hasSuffix("." + WebWidget.fileExtension) { Text("Script").font(.caption).foregroundStyle(.secondary) }
-                }
-            }
-            .overlay { if files.isEmpty { Text("No widgets yet. Click + to make one.").foregroundStyle(.secondary) } }
-            ListBar(canRemove: chosenWidget != nil, add: { editing = Editing() }, remove: { removing = chosen }) {
-                Button("Edit…") { editing = Editing(file: chosen) }.disabled(chosenWidget == nil)
-                Spacer()
-                Button("Open Scripts Folder…") {
-                    try? FileManager.default.createDirectory(at: Widgets.folder, withIntermediateDirectories: true)
-                    NSWorkspace.shared.open(Widgets.folder)
+        VStack(alignment: .leading, spacing: 32) {
+            SettingsSection(title: "Widgets") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Your own numbers and graphs, on the shelf after the built-in buttons.").font(Theme.font(12)).foregroundStyle(Theme.detail)
+                        .padding(.horizontal, 12)
+                    List(files, id: \.self, selection: $selected) { file in
+                        HStack {
+                            Image(systemName: "chart.xyaxis.line")
+                            Text((file as NSString).deletingPathExtension).font(Theme.font(16, .medium))
+                            Spacer()
+                            if !file.hasSuffix("." + WebWidget.fileExtension) { Text("Script").font(Theme.font(12)).foregroundStyle(Theme.dim) }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .card()
+                    .overlay { if files.isEmpty { Text("No widgets yet. Click + to make one.").font(Theme.font(14)).foregroundStyle(Theme.dim) } }
+                    ListBar(canRemove: chosenWidget != nil, add: { editing = Editing() }, remove: { removing = chosen }) {
+                        Button("Edit…") { editing = Editing(file: chosen) }.disabled(chosenWidget == nil)
+                        Spacer()
+                        Button("Open Scripts Folder…") {
+                            try? FileManager.default.createDirectory(at: Widgets.folder, withIntermediateDirectories: true)
+                            NSWorkspace.shared.open(Widgets.folder)
+                        }
+                    }
                 }
             }
         }
-        .padding()
+        .padding([.horizontal, .bottom], 24).padding(.top, 8)
         .onAppear(perform: reload)
         .sheet(item: $editing, onDismiss: reload) { WidgetEditor(file: $0.file) }
         .confirmationDialog("Remove “\(((removing ?? "") as NSString).deletingPathExtension)”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
@@ -74,72 +79,112 @@ struct WidgetEditor: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Form {
-                Section {
-                    TextField("Name", text: $name, prompt: Text("Shown on the button"))
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Paste a link or a curl command")
-                        TextEditor(text: $pasted).font(.system(.caption, design: .monospaced)).frame(height: 64).accessibilityLabel("Link or curl command")
-                    }
-                    HStack {
-                        Menu("Try an example") { ForEach(Self.examples, id: \.name) { e in Button(e.name) { use(e) } } }.fixedSize()
-                        Spacer()
-                        if busy { ProgressView().controlSize(.small) }
-                        Button("Get Data", action: getData).disabled(busy)
-                    }
-                    DisclosureGroup("Fill in the details one by one", isExpanded: $details) {
-                        Picker("Method", selection: $request.method) { ForEach(Array(Set(["GET", "POST", "PUT", request.method])).sorted(), id: \.self) { Text($0) } }
-                        TextField("Link", text: $request.url, prompt: Text("https://…"))
-                        box("Headers, one per line (Name: value)", $request.headers)
-                        box("Body", $request.body)
-                    }
-                    if let problem { Text(problem).foregroundStyle(.red) }
-                }
-                if let json {
-                    Section("What to show") {
-                        if found.singles.isEmpty && found.lists.isEmpty {
-                            Text("There are no numbers in the answer.").foregroundStyle(.secondary)
-                        } else {
-                            picker("Big number", $widget.number, found.singles, none: found.lists.isEmpty ? "None" : "Latest point of the graph")
-                            picker("Graph", $widget.list, found.lists, none: "No graph")
-                            if widget.list != nil { Toggle("The data lists the newest value first", isOn: $widget.newestFirst) }
-                            if found.lists.isEmpty { Text("This link gives no list of values, so there is nothing to draw a graph from.").font(.caption).foregroundStyle(.secondary) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    SettingsSection(title: file == nil ? "New widget" : "Edit widget") {
+                        SettingsCard {
+                            SettingsRow(title: "Name") {
+                                TextField("Name", text: $name, prompt: Text("Shown on the button")).labelsHidden().field().frame(width: 280)
+                            }
+                            SettingsDivider()
+                            box("Paste a link or a curl command", $pasted, height: 72)
+                            HStack(spacing: 12) {
+                                Menu { ForEach(Self.examples, id: \.name) { e in Button(e.name) { use(e) } } } label: {
+                                    DropdownLabel(title: "Try an example", width: nil)
+                                }
+                                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                                Spacer()
+                                if busy { ProgressView().controlSize(.small) }
+                                Button("Get Data", action: getData).buttonStyle(SettingsButton(kind: .filled)).disabled(busy)
+                            }
+                            if let problem { Text(problem).font(Theme.font(14)).foregroundStyle(.red) }
+                            SettingsDivider()
+                            Button { details.toggle() } label: {
+                                HStack(spacing: 8) {
+                                    SVGIcon(name: "settings-chevron").rotationEffect(.degrees(details ? 0 : -90))
+                                    Text("Fill in the details one by one").font(Theme.font(16, .medium))
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).accessibilityValue(details ? "Expanded" : "Collapsed")
+                            if details {
+                                SettingsRow(title: "Method") {
+                                    Dropdown(name: "Method", selection: $request.method, options: Array(Set(["GET", "POST", "PUT", request.method])).sorted()) { $0 }
+                                }
+                                SettingsRow(title: "Link") {
+                                    TextField("Link", text: $request.url, prompt: Text(verbatim: "https://…")).labelsHidden().field().frame(width: 360)
+                                }
+                                box("Headers, one per line (Name: value)", $request.headers, height: 56)
+                                box("Body", $request.body, height: 56)
+                            }
                         }
-                        preview(widget.reading(from: json))
+                    }
+                    if let json {
+                        SettingsSection(title: "What to show") {
+                            SettingsCard {
+                                if found.singles.isEmpty && found.lists.isEmpty {
+                                    Text("There are no numbers in the answer.").font(Theme.font(12)).foregroundStyle(Theme.dim)
+                                } else {
+                                    picker("Big number", $widget.number, found.singles, none: found.lists.isEmpty ? "None" : "Latest point of the graph")
+                                    picker("Graph", $widget.list, found.lists, none: "No graph")
+                                    if widget.list != nil {
+                                        Toggle(isOn: $widget.newestFirst) { Text("Newest value is listed first").font(Theme.font(16, .medium)) }
+                                            .toggleStyle(SettingsSwitch(name: "Newest value is listed first"))
+                                    }
+                                    if found.lists.isEmpty {
+                                        Text("This link gives no list of values, so there is nothing to draw a graph from.").font(Theme.font(12)).foregroundStyle(Theme.dim)
+                                    }
+                                }
+                                preview(widget.reading(from: json))
+                            }
+                        }
                     }
                 }
+                .padding(20)
             }
-            .formStyle(.grouped)
-            HStack {
+            .scrollIndicators(.never)
+            SettingsDivider()
+            HStack(spacing: 12) {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save", action: save).keyboardShortcut(.defaultAction)
+                Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(SettingsButton(size: 14)).keyboardShortcut(.cancelAction)
+                Button("Save", action: save).buttonStyle(SettingsButton(kind: .primary, size: 14)).keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || json.flatMap { widget.reading(from: $0) } == nil)
             }
-            .padding()
+            .padding(.horizontal, 20).padding(.vertical, 12)
         }
-        .frame(width: 500, height: 620)
+        .frame(width: 560, height: 640)
+        .foregroundStyle(.white)
+        .background(.black)
+        .environment(\.colorScheme, .dark)
         .onAppear(perform: load)
     }
 
-    private func box(_ title: String, _ text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-            TextEditor(text: text).font(.system(.caption, design: .monospaced)).frame(height: 48).accessibilityLabel(title)
+    /// A multi-line field in the same outlined box as the others.
+    private func box(_ title: String, _ text: Binding<String>, height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(Theme.font(16, .medium))
+            TextEditor(text: text).font(.system(size: 12, design: .monospaced))
+                .scrollContentBackground(.hidden).scrollIndicators(.never)
+                .frame(height: height).padding(.horizontal, 11).padding(.vertical, 8)
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.outline).allowsHitTesting(false))
+                .accessibilityLabel(title)
         }
     }
 
     private func picker(_ title: String, _ choice: Binding<[String]?>, _ options: [Numbers.Found], none: String) -> some View {
-        Picker(title, selection: choice) {
-            Text(none).tag([String]?.none)
-            ForEach(options, id: \.self) { Text($0.label).tag(Optional($0.path)) }
+        SettingsRow(title: title) {
+            Dropdown(name: title, selection: choice, options: [nil] + options.map { Optional($0.path) }, width: 260) { path in
+                options.first { $0.path == path }?.label ?? none
+            }
         }
     }
 
     @ViewBuilder private func preview(_ r: Widgets.Reading?) -> some View {
         if let r {
+            SettingsDivider()
             VStack(alignment: .leading, spacing: 4) {
-                Text(r.value ?? "").font(.system(size: 28, weight: .bold)).monospacedDigit()
+                Text(r.value ?? "").font(Theme.font(28, .bold)).monospacedDigit()
                 if r.points.count > 1 { ScaledSparkline(points: r.points).frame(height: 64) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

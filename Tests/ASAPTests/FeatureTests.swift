@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import ASAP
 
@@ -27,6 +28,16 @@ final class FeatureTests: XCTestCase {
     func testIconsLoad() {
         let folder = URL(fileURLWithPath: #filePath).appending(path: "../../../Assets/icons").standardized
         for name in ["chat-mascot", "send", "copy", "chat"] { XCTAssertNotNil(Icons.load(name, in: folder), name) }
+    }
+
+    func testSealedCardsOpenOnlyWithTheirKey() throws {
+        let key = P256.KeyAgreement.PrivateKey()
+        let data = Data("cards".utf8)
+        let sealed = try SealedCards.seal(data, to: key.publicKey, handle: Data())
+        XCTAssertNil(sealed.box.range(of: data))
+        XCTAssertEqual(try sealed.open { try key.sharedSecretFromKeyAgreement(with: $0) }, data)
+        let other = P256.KeyAgreement.PrivateKey()
+        XCTAssertThrowsError(try sealed.open { try other.sharedSecretFromKeyAgreement(with: $0) })
     }
 
     func testTestCardsAreValidAndTheMascotFollowsTheNextTask() {
@@ -191,6 +202,11 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(Todos(store: store).items, todos.items)
         todos.remove(todos.items[0].id)
         XCTAssertEqual(todos.items.map(\.title), ["Laundry"])
+        todos.add("Dust", priority: .low)
+        XCTAssertEqual(Todos(store: store).items.map(\.priority), [.low, nil])
+        // Tasks saved before priorities existed must still load.
+        store.set(Data(#"[{"id":"00000000-0000-0000-0000-000000000001","title":"Old","done":false}]"#.utf8), forKey: "tasks")
+        XCTAssertEqual(Todos(store: store).items.map(\.title), ["Old"])
     }
 
     func testMascotSprites() {

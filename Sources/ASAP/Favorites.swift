@@ -77,45 +77,92 @@ struct FavoritesView: View {
     var reached: () -> Void = {}
     @State private var whatsApp = false
     @State private var removing: Favorite.ID?   // the person whose Remove was clicked once
+    @State private var copied: Favorite.ID?     // whose number is on the pasteboard
 
     var body: some View {
-        let width = Layout.box.width
         ZStack {
-            RoundedRectangle(cornerRadius: 40, style: .continuous).fill(.black.opacity(0.75))
-            let mid = favorites.people.firstIndex { $0.id == favorites.current?.id } ?? 0
-            Text(favorites.current?.name ?? "Add a favourite").font(.system(size: 24, weight: .bold)).lineLimit(1)
-                .frame(width: width - 60).position(x: width / 2, y: 60)
+            Color.black
             if let person = favorites.current {
-                // Two clicks, so a stray one loses nobody.
+                let mid = favorites.people.firstIndex { $0.id == person.id } ?? 0
+                VStack(spacing: 32) {
+                    header(person)
+                    ZStack {
+                        ForEach(Array(favorites.people.enumerated()), id: \.element.id) { i, p in
+                            let away = i - mid
+                            if abs(away) <= 2 {
+                                // Figma's centres: the neighbours at 160.5 from the middle, the outer two at 304.8.
+                                let x: CGFloat = [0, 160.5, 304.8][abs(away)]
+                                Button { favorites.selected = i } label: { avatar(p, size: away == 0 ? 160 : 127.6) }
+                                    .buttonStyle(.plain).accessibilityLabel(p.name)
+                                    .mask(fade(away))
+                                    .position(x: width / 2 + (away < 0 ? -x : x), y: 80)
+                            }
+                        }
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: mid)
+                    }
+                    .frame(width: width, height: 160)
+                    HStack(spacing: 13) {
+                        reach(person, .facetime, "FaceTime", Color(red: 0x32 / 255, green: 0x8F / 255, blue: 0x6F / 255)) { SVGIcon(name: "contacts-call") }
+                        reach(person, .message, "Message", Color(red: 0, green: 0x5A / 255, blue: 0xDF / 255)) { SVGIcon(name: "contacts-message") }
+                        if whatsApp {
+                            reach(person, .whatsapp, "Open in WhatsApp", Color(red: 0.07, green: 0.55, blue: 0.49)) {
+                                Image(systemName: "phone.bubble.fill").font(.system(size: 17))
+                            }
+                        }
+                    }
+                }
+                // Not in the design, but the only way to lose someone. Two clicks, so a stray one loses nobody.
                 Button(removing == person.id ? "Remove \(person.name)?" : "Remove") {
                     if removing == person.id { favorites.remove(person.id); removing = nil } else { removing = person.id }
                 }
-                .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                .foregroundStyle(removing == person.id ? .red : .white.opacity(0.6))
-                .frame(maxWidth: width - 60).position(x: width / 2, y: 94)
-                ForEach(Array(favorites.people.enumerated()), id: \.element.id) { i, p in
-                    let away = i - mid
-                    if abs(away) <= 2 {
-                        Button { favorites.selected = i } label: { avatar(p, size: away == 0 ? 153 : 122) }
-                            .buttonStyle(.plain).accessibilityLabel(p.name)
-                            .opacity(abs(away) == 2 ? 0.5 : 1)
-                            .position(x: width / 2 + CGFloat(away) * 154, y: 191)
-                    }
-                }
-                .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: mid)
-                HStack(spacing: 24) {
-                    reach(person, .facetime, "phone.fill", "FaceTime", Color(red: 0.21, green: 0.78, blue: 0.35))
-                    reach(person, .message, "message.fill", "Message", Color(red: 0.06, green: 0.42, blue: 0.95))
-                    if whatsApp { reach(person, .whatsapp, "phone.bubble.fill", "Open in WhatsApp", Color(red: 0.07, green: 0.55, blue: 0.49)) }
-                }
-                .position(x: width / 2, y: 321)
+                .buttonStyle(.plain).font(Theme.font(12, .medium)).lineLimit(1)
+                .foregroundStyle(removing == person.id ? .red : .white.opacity(0.4))
+                .frame(maxWidth: 190, alignment: .trailing)
+                .padding(.trailing, 28).padding(.bottom, 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            } else {
+                Text("Add a favourite").font(Theme.font(24, .bold))
             }
         }
         .foregroundStyle(.white)
         .frame(width: width, height: Layout.box.height)
         .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
         .onAppear { whatsApp = Favorite.hasWhatsApp }
-        .onChange(of: favorites.current?.id) { removing = nil }   // a swipe away disarms it
+        .onChange(of: favorites.current?.id) { removing = nil; copied = nil }   // a swipe away disarms it
+    }
+
+    private func header(_ p: Favorite) -> some View {
+        VStack(spacing: 0) {
+            Text(p.name).font(Theme.font(24, .bold)).frame(height: 36)
+            HStack(spacing: 4) {
+                Text(p.handle).font(Theme.font(16, .medium)).foregroundStyle(Theme.detail).truncationMode(.middle)
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(p.handle, forType: .string)
+                    copied = p.id
+                } label: {
+                    Group {
+                        if copied == p.id { Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)) }
+                        else { SVGIcon(name: "contacts-copy") }
+                    }
+                    .frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(copied == p.id ? "Copied" : "Copy \(p.handle)")
+            }
+            .frame(height: 24)
+        }
+        .lineLimit(1)
+        .frame(maxWidth: width - 60)
+    }
+
+    private var width: CGFloat { Layout.box.width }
+
+    /// The outer two sink into the card's edges; the rest are left whole.
+    private func fade(_ away: Int) -> LinearGradient {
+        let gone = Color.black.opacity(abs(away) == 2 ? 0 : 1)
+        // About 0.6 of an outer avatar is past the edge.
+        return LinearGradient(stops: [.init(color: gone, location: 0.55), .init(color: .black, location: 1)],
+                              startPoint: away < 0 ? .leading : .trailing, endPoint: away < 0 ? .trailing : .leading)
     }
 
     private func avatar(_ p: Favorite, size: CGFloat) -> some View {
@@ -123,7 +170,7 @@ struct FavoritesView: View {
             if let image = p.photo.flatMap(NSImage.init(data:)) {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
-                Text(p.monogram(among: favorites.people)).font(.system(size: size * 0.32, weight: .semibold))
+                Text(p.monogram(among: favorites.people)).font(Theme.font(size * 0.32, .semibold))
                     .lineLimit(1).minimumScaleFactor(0.4).padding(.horizontal, size * 0.1)
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color(white: 0.3))
             }
@@ -133,10 +180,10 @@ struct FavoritesView: View {
         .contentShape(Circle())
     }
 
-    @ViewBuilder private func reach(_ p: Favorite, _ via: Favorite.Via, _ symbol: String, _ label: String, _ color: Color) -> some View {
+    private func reach(_ p: Favorite, _ via: Favorite.Via, _ label: String, _ color: Color, @ViewBuilder icon: () -> some View) -> some View {
         let url = p.url(via)
-        Button { if let url { NSWorkspace.shared.open(url); reached() } } label: {
-            Image(systemName: symbol).font(.system(size: 22)).frame(width: 50, height: 50).background(color, in: Circle())
+        return Button { if let url { NSWorkspace.shared.open(url); reached() } } label: {
+            Circle().fill(color).frame(width: 40, height: 40).overlay(content: icon)   // the circle stays if an SVG is missing
         }
         .buttonStyle(.plain)
         .disabled(url == nil)
@@ -148,6 +195,7 @@ struct FavoritesView: View {
 
 /// The back of the pad: who to add, typed or picked from Contacts.
 struct ContactForm: View {
+    var k: CGFloat = 1
     let done: () -> Void
     var favorites = Favorites.shared
     @State private var name = ""
@@ -156,26 +204,16 @@ struct ContactForm: View {
     @FocusState private var typing: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Add a favourite").font(.system(size: 16, weight: .bold))
-            TextField("Name", text: $name).focused($typing)
-            TextField("Phone with +country code, or email", text: $handle)
-            ContactPickerButton { name = $0.name; handle = $0.handle; photo = $0.photo }.fixedSize()
-            Spacer(minLength: 0)
-            HStack {
-                Spacer()
-                Button("Cancel", action: done).keyboardShortcut(.cancelAction)
-                Button("Save", action: save).keyboardShortcut(.defaultAction).disabled(!complete)
+        FormCard(k: k, canSave: complete, done: done, save: save) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Add a favourite").font(Theme.font(20, .semibold))
+                TextField("Name", text: $name).focused($typing).field()
+                TextField("Phone with +country code, or email", text: $handle).field()
+                ContactPickerButton { name = $0.name; handle = $0.handle; photo = $0.photo }.frame(width: 190, height: 36)
             }
+            .onSubmit(save)
+            .padding(24)
         }
-        .textFieldStyle(.roundedBorder)
-        .onSubmit(save)
-        .onExitCommand(perform: done)
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.black.opacity(0.92), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .foregroundStyle(.white)
-        .environment(\.colorScheme, .dark)
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { typing = true } }   // once the panel takes keys
     }
 
@@ -200,7 +238,16 @@ struct ContactPickerButton: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(pick) }
 
     func makeNSView(context: Context) -> NSButton {
-        NSButton(title: "Add from Contacts…", target: context.coordinator, action: #selector(Coordinator.show(_:)))
+        // AppKit, because the picker's popover needs a view to hang from; dressed as Settings' outlined button.
+        let button = NSButton(title: "Add from Contacts…", target: context.coordinator, action: #selector(Coordinator.show(_:)))
+        button.isBordered = false
+        button.wantsLayer = true
+        button.layer?.cornerRadius = 8
+        button.layer?.borderWidth = 1
+        button.layer?.borderColor = NSColor(Theme.outline).cgColor
+        button.attributedTitle = NSAttributedString(string: button.title, attributes: [
+            .foregroundColor: NSColor.white, .font: NSFont(name: "Onest", size: 14) ?? .systemFont(ofSize: 14, weight: .medium)])
+        return button
     }
 
     func updateNSView(_ view: NSButton, context: Context) {}
