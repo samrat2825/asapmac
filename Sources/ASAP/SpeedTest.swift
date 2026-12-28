@@ -9,13 +9,15 @@ import SwiftUI
     private(set) var expanded = false
     private(set) var reading = Reading()   // live while testing, the tool's own summary afterwards
     @ObservationIgnored private var process: Process?
+    @ObservationIgnored private var pinger: Process?
+    @ObservationIgnored private var livePing: Int?     // stands in until the tool reports its own, at the very end
     // Always tall enough for the details, so opening them only grows what is drawn.
     @ObservationIgnored private let card = NotchPanel(size: CGSize(width: size.width, height: size.height + more), drop: 16, fitted: true)
 
     /// Speeds in Mbps, ping in milliseconds, responsiveness in round trips a minute. nil until reported.
     struct Reading: Equatable { var down: Int?, up: Int?, ping: Int?, responsiveness: Int? }
 
-    static let size = CGSize(width: 268, height: 107), more = 28.0
+    static let size = CGSize(width: 258, height: 96), more = 29.0   // as in Figma
 
     func toggle() {
         if open { close(); return }
@@ -46,10 +48,19 @@ import SwiftUI
         stop()
         result = .testing
         reading = Reading()
-        process = Self.networkQuality { [weak self] p, text, finished in
+        livePing = nil
+        // Apple's test server, which networkQuality talks to anyway.
+        pinger = Self.tool("/sbin/ping", ["-c", "10", "-i", "1", "mensura.cdn-apple.com"]) { [weak self] p, text, _ in
+            guard let self, pinger === p, result == .testing, let ms = Self.ping(from: text) else { return }
+            livePing = ms
+            reading.ping = ms
+        }
+        process = Self.tool("/usr/bin/networkQuality", ["-M", "10"]) { [weak self] p, text, finished in
             guard let self, process === p else { return }   // closed or restarted since
             reading = Self.reading(from: text)
+            reading.ping = reading.ping ?? livePing
             guard finished else { return }
+            pinger?.terminate()
             process = nil
             // Only the summary counts as a result: a run cut off midway has live speeds but no capacity.
             result = text.contains("Downlink capacity") ? reading.down.map(Result.mbps) ?? .failed : .failed
@@ -57,14 +68,14 @@ import SwiftUI
         if process == nil { result = .failed }
     }
 
-    /// Runs Apple's tool on a pseudo-terminal, the only way it prints speeds while testing, and hands
+    /// Runs a tool on a pseudo-terminal, the only way these print while running, and hands
     /// everything printed so far back on the main thread. nil when it would not start.
-    private static func networkQuality(update: @escaping (Process, String, Bool) -> Void) -> Process? {
+    private static func tool(_ path: String, _ arguments: [String], update: @escaping (Process, String, Bool) -> Void) -> Process? {
         var reader: Int32 = 0, writer: Int32 = 0
         guard openpty(&reader, &writer, nil, nil, nil) == 0 else { return nil }
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/networkQuality")
-        p.arguments = ["-M", "10"]
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = arguments
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = FileHandle(fileDescriptor: writer, closeOnDealloc: false)
         p.standardError = FileHandle.nullDevice
@@ -95,6 +106,13 @@ import SwiftUI
     private func stop() {
         process?.terminate()
         process = nil
+        pinger?.terminate()
+        pinger = nil
+    }
+
+    /// The quickest round trip ping has printed so far, the closest to an idle line.
+    static func ping(from text: String) -> Int? {
+        text.matches(of: #/time=([0-9.]+) ms/#).compactMap { Double($0.1) }.min().map { Int($0.rounded()) }
     }
 
     /// Reads the tool's text: the latest "Downlink: … - Uplink: …" line, replaced by the summary once printed.
@@ -119,68 +137,82 @@ import SwiftUI
 struct SpeedView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var model: SpeedTest
-    private static let red = Color(red: 1, green: 0.35, blue: 0.37), orange = Color(red: 1, green: 0.48, blue: 0.28)
-    private static let dim = Color.white.opacity(0.58)
+    private static let dim = Color(white: 0x71 / 255)
 
     var body: some View {
-        let width = SpeedTest.size.width, height = SpeedTest.size.height + (model.expanded ? SpeedTest.more : 0)
         let testing = model.result == .testing
-        ZStack(alignment: .topLeading) {
-            Image(systemName: "gauge.open.with.lines.needle.67percent.and.arrowtriangle").font(.system(size: 15)).foregroundStyle(Self.red)
-                .position(x: 26, y: 20)
-            Text("Download Speed").font(Theme.font(13)).foregroundStyle(Self.dim)
-                .frame(width: 180, alignment: .leading).position(x: 39 + 90, y: 20)
-            button(model.expanded ? "chevron.up" : "chevron.down", model.expanded ? "Fewer details" : "More details", font: 14, size: 24) { model.toggleDetails() }
-                .position(x: width - 26, y: 20)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                switch model.result {
-                case .testing, .stopped: speed(model.reading.down ?? 0).opacity(0.6)
-                case .mbps(let n): speed(n)
-                case .failed: Text("Couldn’t test").font(Theme.font(24))
+        VStack(spacing: 12) {
+            VStack(spacing: model.expanded ? 8 : 12) {
+                HStack(spacing: 4) {
+                    SVGIcon(name: "speed-gauge")
+                    Text("Download Speed").font(Theme.font(12)).foregroundStyle(Self.dim)
+                    Spacer()
+                    button("speed-chevron", model.expanded ? "Fewer details" : "More details", size: 20, flip: CGSize(width: 1, height: model.expanded ? -1 : 1)) { model.toggleDetails() }
                 }
+                .frame(height: 20)
+                HStack(spacing: 12) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        switch model.result {
+                        case .testing, .stopped: speed(model.reading.down ?? 0)
+                        case .mbps(let n): speed(n)
+                        case .failed: Text("Couldn’t test").font(Theme.font(24))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    button(testing ? "speed-pause" : "speed-restart", testing ? "Stop test" : "Test again", size: 48,
+                           flip: CGSize(width: testing ? 1 : -1, height: 1)) { testing ? model.pause() : model.run() }
+                        .background(Color(white: 0x1C / 255), in: Circle())
+                }
+                .frame(height: 48)
             }
-            .frame(width: 180, height: 72, alignment: .leading)
-            .position(x: 14 + 90, y: model.expanded ? 63 : 67)
-            button(testing ? "pause" : "arrow.clockwise", testing ? "Stop test" : "Test again", font: 20, size: 48) { testing ? model.pause() : model.run() }
-                .foregroundStyle(testing ? Self.orange : .white)
-                .background(.white.opacity(0.04), in: Circle())
-                .position(x: width - 39, y: model.expanded ? 67 : 68)
             if model.expanded {
-                HStack(spacing: 18) {
-                    detail("hourglass", "Ping", model.reading.ping, "ms")
-                    detail("square.and.arrow.up", "Upload", model.reading.up, "Mbps")
+                HStack(spacing: 12) {
+                    detail("speed-ping", "Ping", model.reading.ping, "ms")
+                    detail("speed-upload", "Upload", model.reading.up, "Mbps")
+                    Spacer(minLength: 0)
                 }
-                .frame(width: width - 36, alignment: .leading)
-                .position(x: width / 2, y: 113)
+                .frame(height: 21)
             }
         }
+        .padding(.horizontal, 12).padding(.vertical, 8)
         .foregroundStyle(.white)
-        .frame(width: width, height: height)
-        .background(.black, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .frame(width: SpeedTest.size.width, height: SpeedTest.size.height + (model.expanded ? SpeedTest.more : 0), alignment: .top)
+        .background(.black, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .frame(height: SpeedTest.size.height + SpeedTest.more, alignment: .top)   // the panel's height
     }
 
     @ViewBuilder private func speed(_ n: Int) -> some View {
-        Text("\(n)").font(Theme.font(60, .bold)).lineLimit(1).minimumScaleFactor(0.5)
-            .contentTransition(.numericText()).animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: n)
-        Text("Mbps").font(Theme.font(23, .semibold)).foregroundStyle(Self.dim).fixedSize()
+        Text("\(n)").font(Theme.font(58, .bold)).lineLimit(1).minimumScaleFactor(0.5).fixedSize(horizontal: false, vertical: true).counting(n, still: reduceMotion)
+        Text("Mbps").font(Theme.font(20, .medium)).foregroundStyle(Self.dim).fixedSize()
     }
 
-    private func detail(_ symbol: String, _ name: String, _ value: Int?, _ unit: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: symbol).font(.system(size: 12))
-            (Text(value.map(String.init) ?? "–").monospacedDigit() + Text(unit).foregroundColor(Self.dim)).font(Theme.font(14))
+    /// Counts up from 0 while testing, like the main number; "–" once a run ends without it.
+    private func detail(_ icon: String, _ name: String, _ value: Int?, _ unit: String) -> some View {
+        let shown = value ?? (model.result == .testing ? 0 : nil)
+        return HStack(spacing: 4) {
+            SVGIcon(name: icon)
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text(shown.map(String.init) ?? "–").font(Theme.font(14)).counting(shown ?? 0, still: reduceMotion)
+                Text(unit).font(Theme.font(12)).foregroundStyle(Self.dim)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) \(value.map { "\($0) \(unit)" } ?? "not measured")")
     }
 
-    private func button(_ symbol: String, _ label: String, font: CGFloat, size: CGFloat, action: @escaping () -> Void) -> some View {
+    private func button(_ icon: String, _ label: String, size: CGFloat, flip: CGSize, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: font, weight: .medium))
+            SVGIcon(name: icon).scaleEffect(x: flip.width, y: flip.height)
                 .frame(width: size, height: size).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+private extension View {
+    /// Rolls the digits to a new number.
+    func counting(_ n: Int, still: Bool) -> some View {
+        contentTransition(.numericText()).animation(still ? nil : .easeOut(duration: 0.18), value: n)
     }
 }

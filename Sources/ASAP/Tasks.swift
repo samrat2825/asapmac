@@ -54,6 +54,7 @@ struct TasksView: View {
 
     private static let openIcon = Icons.load("task-open")
     private static let doneIcon = Icons.load("task-done")
+    private static let deleteIcon = Icons.load("task-delete")
     private static let dim = Color(hex: 0x555555)
 
     private var blank: Bool { title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -177,20 +178,27 @@ struct TasksView: View {
                 .foregroundStyle(t.done ? Self.dim : .white)
             if let p = t.priority, !t.done { badge(p).accessibilityLabel("\(p.title) priority") }
             Spacer()
-            // Not in Figma, but the only way to delete a task. Only while adding: the list would otherwise grow for ever.
+            // While adding, delete takes the circle's place, and the tick's on a finished task (Figma keeps the tick there).
             if adding {
-                Button { todos.remove(t.id) } label: { Image(systemName: "xmark").font(.system(size: 13 * k)).foregroundStyle(.gray).frame(width: 24 * k, height: 24 * k).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel("Delete \(t.title)")
-            }
-            Button { todos.toggle(t.id) } label: {
-                Group {
-                    if let icon = t.done ? Self.doneIcon : Self.openIcon { Image(nsImage: icon).resizable() }
-                    else { Image(systemName: t.done ? "checkmark.circle" : "circle").resizable().padding(6 * k).foregroundStyle(t.done ? Self.dim : .white) }   // a bare `swift run`
+                Button { todos.remove(t.id) } label: {
+                    Group {
+                        if let icon = Self.deleteIcon { Image(nsImage: icon).resizable() }
+                        else { Image(systemName: "xmark").resizable().padding(6 * k).foregroundStyle(.gray) }   // a bare `swift run`
+                    }
+                    .frame(width: 24 * k, height: 24 * k).frame(width: 32 * k, height: 32 * k).contentShape(Rectangle())
                 }
-                .frame(width: 32 * k, height: 32 * k).contentShape(Rectangle())
+                .buttonStyle(.plain).accessibilityLabel("Delete \(t.title)")
+            } else {
+                Button { todos.toggle(t.id) } label: {
+                    Group {
+                        if let icon = t.done ? Self.doneIcon : Self.openIcon { Image(nsImage: icon).resizable() }
+                        else { Image(systemName: t.done ? "checkmark.circle" : "circle").resizable().padding(6 * k).foregroundStyle(t.done ? Self.dim : .white) }   // a bare `swift run`
+                    }
+                    .frame(width: 32 * k, height: 32 * k).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t.done ? "Mark \(t.title) not done" : "Mark \(t.title) done")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(t.done ? "Mark \(t.title) not done" : "Mark \(t.title) done")
         }
         .frame(height: 32 * k)
     }
@@ -221,19 +229,25 @@ struct ListCard<Trailing: View, Content: View>: View {
                 }
                 .frame(width: 520 * k, height: 32 * k)
             }
-            VStack(spacing: 0) {
-                HStack {
-                    Text(title).font(Theme.font(20 * k, .semibold))
-                    Spacer()
-                    trailing()
+            VStack(spacing: 12 * k) {
+                VStack(spacing: 16 * k) {
+                    HStack {
+                        Text(title).font(Theme.font(20 * k, .semibold))
+                        Spacer()
+                        trailing()
+                    }
+                    .frame(height: 32 * k)
+                    ListLine()
                 }
-                .frame(height: 46 * k)
-                ListLine()
                 content()
             }
-            .padding(.horizontal, 24 * k).padding(.top, 12 * k).padding(.bottom, 12 * k)
-            .frame(width: Layout.box.width * k, height: Layout.box.height * k)
-            .background(.black, in: RoundedRectangle(cornerRadius: 40 * k, style: .continuous))
+            .padding([.horizontal, .top], 24 * k)
+            .frame(width: Layout.box.width * k, height: Layout.box.height * k, alignment: .top)
+            // The rows fade out under the bottom edge.
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 57 * k).allowsHitTesting(false)
+            }
+            .background(.black)
             .clipShape(RoundedRectangle(cornerRadius: 40 * k, style: .continuous))
             .foregroundStyle(.white)
             .environment(\.colorScheme, .dark)

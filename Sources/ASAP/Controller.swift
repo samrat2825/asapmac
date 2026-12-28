@@ -114,15 +114,23 @@ final class Controller {
         // The same card with a text field, so it is swapped in without the flip.
         state.addEntry = { [weak self] in
             guard let self, state.screen == .tasks || state.screen == .notes else { return }
-            state.screen = state.screen == .tasks ? .taskForm : .notesForm
+            state.screen = state.screen == .tasks ? .taskForm : .notesForm(nil)
+            overlay.show()
+            overlay.setTyping(true)
+        }
+        state.editNote = { [weak self] note in
+            guard let self, state.screen == .notes else { return }
+            state.screen = .notesForm(note)
             overlay.show()
             overlay.setTyping(true)
         }
         state.closeForm = { [weak self] in
             guard let self, state.formUp else { return }
             overlay.setTyping(false)
-            if state.screen == .taskForm || state.screen == .notesForm {
-                state.screen = state.screen == .taskForm ? .tasks : .notes
+            var notes = false
+            if case .notesForm = state.screen { notes = true }
+            if state.screen == .taskForm || notes {
+                state.screen = notes ? .notes : .tasks
                 overlay.show()
                 return
             }
@@ -184,6 +192,9 @@ final class Controller {
             switch event.getIntegerValueField(.keyboardEventKeycode) {
             case 49 where state.game != nil:   // space: taken here, so it neither types nor opens Spotlight
                 if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { state.game?.jump() }
+                return nil
+            case 46 where state.game != nil && (plain || keyHeld):   // M, as the mute pill says
+                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { state.muted.toggle() }
                 return nil
             case 49 where state.screen == .cards && plain:   // space shows or hides the front card
                 if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 { CardStore.shared.toggleDetails() }
@@ -374,7 +385,6 @@ final class Controller {
             openScreen()
             CardStore.shared.selected = 0
             CardStore.shared.load()
-            overlay.setPrivate(true)
             flip(to: .cards)
             cardsOver = NSWorkspace.shared.frontmostApplication?.processIdentifier
         case .timer:
@@ -455,8 +465,10 @@ final class Controller {
         var last = Date()
         let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             let now = Date()
+            let before = self?.state.game
             self?.state.game?.step(min(now.timeIntervalSince(last), 0.05))
             last = now
+            if self?.state.muted == false, let before, let after = self?.state.game { Runner.sound(from: before, to: after)?.play() }
             if let best = self?.state.game?.best, best > UserDefaults.standard.integer(forKey: "runner.best") { UserDefaults.standard.set(best, forKey: "runner.best") }
         }
         RunLoop.main.add(timer, forMode: .common)

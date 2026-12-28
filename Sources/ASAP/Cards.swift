@@ -316,6 +316,9 @@ struct SealedCards: Codable {
 }
 
 private enum NetworkArt {
+    // The design's chip and Amex mark are pictures, not vectors.
+    static let chip = Icons.logo("card-chip")
+    static let amex = Icons.logo("card-amex")
     static let visa = NSImage(data: Data(visaSVG.utf8))
     static let rupay = NSImage(data: Data(rupaySVG.utf8))
     // Both from Wikimedia Commons, their colours turned white where needed for a coloured card. The marks belong to their networks.
@@ -328,76 +331,135 @@ struct CardFace: View {
     static let size = CGSize(width: 323, height: 204)
     let card: PaymentCard
     var reveal = false
+    var behind = false   // covered by the card in front, number and all
+    var copy: ((_ what: String, _ value: String) -> Void)? = nil   // puts copy buttons beside revealed details
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             LinearGradient(colors: card.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-            Circle().fill(.white.opacity(0.06)).frame(width: 330, height: 330).offset(x: 110, y: -190)
+            Circle().fill(.white.opacity(0.14)).frame(width: 302, height: 302).offset(x: 131, y: -172)
                 .allowsHitTesting(false)
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(card.bank == .other ? "" : card.bank.title).font(Theme.font(16, .bold))
-                    Text(card.label).font(Theme.font(11)).opacity(0.8)
+            // The top strip is all that shows of the cards behind, so it says which card this is.
+            HStack(alignment: .top, spacing: 8) {
+                Text(card.holder.isEmpty ? "NAME ON CARD" : card.holder.uppercased()).font(Theme.font(14, .bold)).frame(height: 21)
+                Spacer(minLength: 0)
+                // One line: the card in front covers anything lower.
+                Text([card.bank == .other ? "" : card.bank.title, card.label, card.debit ? "DEBIT" : "CREDIT"].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(Theme.font(11, .semibold)).frame(height: 21)
+                // Without this, two cards from one bank look alike from behind.
+                if behind && !card.number.isEmpty {
+                    Text("•• \(card.number.suffix(4))").font(Theme.font(11, .semibold)).frame(height: 21).fixedSize()
                 }
-                .lineLimit(1)
-                Spacer()
-                Text(card.debit ? "DEBIT" : "CREDIT").font(Theme.font(11, .medium)).opacity(0.85)
             }
-            .padding(.horizontal, 22).padding(.top, 16)
-            chip.offset(x: 31, y: 62)
-            Image(systemName: "wave.3.right").font(.system(size: 17)).opacity(0.7).offset(x: 92, y: 74)
-            Text(card.printed(reveal: reveal))
-                .font(.system(size: 19, weight: .medium, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.6)
-                .frame(width: 279, alignment: .leading).offset(x: 22, y: 119)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(card.holder.isEmpty ? "NAME ON CARD" : card.holder.uppercased()).font(Theme.font(12, .semibold)).lineLimit(1)
-                HStack(spacing: 14) {
+            .lineLimit(1)
+            .frame(width: 291).offset(x: 16, y: 16)
+            HStack(spacing: 8) {
+                if let chip = NetworkArt.chip { Image(nsImage: chip).resizable().frame(width: 48, height: 44).clipShape(RoundedRectangle(cornerRadius: 7)) }
+                SVGIcon(name: "card-nfc")
+            }
+            .offset(x: 16, y: 56)
+            HStack(spacing: 4) {
+                Text(card.printed(reveal: reveal)).font(Theme.font(20, .medium)).lineLimit(1).minimumScaleFactor(0.6)
+                copyButton("number", card.number)
+            }
+            .frame(width: 291, height: 30, alignment: .leading).offset(x: 16, y: 119)
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
                     Text("VALID THRU \(PaymentCard.expiry(card.expiry) ?? "MM/YY")")
-                    if reveal && !card.cvv.isEmpty { Text("CVV \(card.cvv)") }
+                    copyButton("expiry", card.expiry)
                 }
-                .font(.system(size: 10, design: .monospaced)).opacity(0.9)
+                if reveal && !card.cvv.isEmpty {
+                    HStack(spacing: 4) {
+                        Text("CVV \(card.cvv)")
+                        copyButton("CVV", card.cvv)
+                    }
+                }
             }
-            .frame(width: 190, alignment: .leading).offset(x: 22, y: 155)
-            mark.frame(width: 90, height: 40, alignment: .bottomTrailing).offset(x: 215, y: 148)
+            .font(Theme.font(12, .medium)).frame(height: 30).offset(x: 16, y: 157)
+            mark.frame(width: 50, height: 30).offset(x: 257, y: 157)
         }
         .foregroundStyle(.white)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))   // clipping alone leaves the cut-off circle clickable
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.14)))
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))   // clipping alone leaves the cut-off circle clickable
         .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
     }
 
-    private var chip: some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(LinearGradient(colors: [Color(white: 0.95), Color(white: 0.74)], startPoint: .top, endPoint: .bottom))
-            .overlay {
-                Path { p in
-                    for y in [14.0, 30] { p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: 16, y: y)); p.move(to: CGPoint(x: 33, y: y)); p.addLine(to: CGPoint(x: 49, y: y)) }
-                    p.move(to: CGPoint(x: 24.5, y: 0)); p.addLine(to: CGPoint(x: 24.5, y: 10))
-                    p.move(to: CGPoint(x: 24.5, y: 34)); p.addLine(to: CGPoint(x: 24.5, y: 44))
-                    p.addRoundedRect(in: CGRect(x: 16, y: 10, width: 17, height: 24), cornerSize: CGSize(width: 7, height: 7))
-                }
-                .stroke(.black.opacity(0.3), lineWidth: 0.8)
-            }
-            .frame(width: 49, height: 44)
+    @ViewBuilder private func copyButton(_ what: String, _ value: String) -> some View {
+        if reveal, let copy {
+            Button { copy(what, value) } label: { SVGIcon(name: "card-copy").frame(width: 24, height: 24).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Copy \(what)")
+        }
     }
 
     @ViewBuilder private var mark: some View {
         switch card.network {
-        case .visa: if let art = NetworkArt.visa { Image(nsImage: art).resizable().scaledToFit().frame(height: 24) }
-        case .rupay: if let art = NetworkArt.rupay { Image(nsImage: art).resizable().scaledToFit().frame(height: 22) }
+        case .visa: if let art = NetworkArt.visa { Image(nsImage: art).resizable().scaledToFit() }
+        case .rupay: if let art = NetworkArt.rupay { Image(nsImage: art).resizable().scaledToFit() }
         case .mastercard:
-            VStack(spacing: 0) {
-                HStack(spacing: -13) {
-                    Circle().fill(Color(hex: 0xEB001B))
-                    Circle().fill(Color(hex: 0xF79E1B).opacity(0.85))
-                }
-                .frame(width: 55, height: 34)
-                Text("mastercard").font(.system(size: 9, weight: .bold))
+            HStack(spacing: -10) {
+                Circle().fill(Color(hex: 0xEB001B))
+                Circle().fill(Color(hex: 0xF79E1B).opacity(0.85))
             }
-        case .amex: Text("AMEX").font(.system(size: 14, weight: .black)).padding(5).background(Color(hex: 0x1F72CD))
+        case .amex: if let art = NetworkArt.amex { Image(nsImage: art).resizable().clipShape(RoundedRectangle(cornerRadius: 5)) }
         case .other: EmptyView()
+        }
+    }
+}
+
+/// The cards, front one lowest. `turn` is the index at the front, and passes through the values between while it moves,
+/// so each card travels to its next place instead of jumping under or over the others.
+struct CardStack: View, Animatable {
+    let cards: [PaymentCard]
+    var turn: Double
+    var revealed = false
+    var copy: ((String, String) -> Void)? = nil
+    var tap: (Int) -> Void = { _ in }
+
+    var animatableData: Double {
+        get { turn }
+        set { turn = newValue }
+    }
+
+    /// How far back card `i` is (0 is the front) and how solid. A card goes from one end of the stack to the other unseen.
+    static func place(_ i: Int, turn: Double, of count: Int) -> (depth: Double, opacity: Double) {
+        let n = Double(count), last = Double(count - 1)
+        var d = (Double(i) - turn + 0.5).truncatingRemainder(dividingBy: n)
+        if d < 0 { d += n }
+        d -= 0.5
+        return (d, max(0, min(1, 1 - 2 * (d - last))))   // only at the back: see-through over other cards reads as two
+    }
+
+    /// The centre of a card that far back, and its size. Figma draws three places; more cards share the room above, closer together.
+    /// Ahead of the front it drops clean off the pad, solid all the way.
+    // shortcut: past five cards the strips get too thin to read; scroll the stack instead if anyone keeps that many.
+    static func y(_ depth: Double, of count: Int) -> Double {
+        let rise = count > 3 ? min(42, 126 / Double(count - 1)) : 42.5
+        return 223 - max(0, depth) * rise - min(0, depth) * 540
+    }
+
+    static func scale(_ depth: Double, of count: Int) -> Double {
+        1 - max(0, depth) * (count > 3 ? min(0.11, 0.3 / Double(count - 1)) : 0.11)
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(Array(cards.enumerated()), id: \.element.id) { i, card in
+                let place = Self.place(i, turn: turn, of: cards.count)
+                // Every card stays in the view, seen or not: one taken out mid-move fades from where it was, as a second copy.
+                let front = abs(place.depth) < 0.01
+                CardFace(card: card, reveal: front && revealed, behind: !front, copy: copy)
+                    .compositingGroup()   // fades as one card, not layer by layer
+                    .scaleEffect(Self.scale(place.depth, of: cards.count))
+                    .position(x: Layout.box.width / 2, y: Self.y(place.depth, of: cards.count))
+                    .opacity(place.opacity)
+                    .zIndex(-place.depth)
+                    .onTapGesture { tap(i) }
+                    .allowsHitTesting(place.opacity > 0)
+                    .accessibilityLabel("Card ending \(card.number.suffix(4))")
+                    .accessibilityHidden(place.opacity == 0)
+            }
         }
     }
 }
@@ -406,40 +468,29 @@ struct CardFace: View {
 struct CardsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var store = CardStore.shared
-    let edit: (PaymentCard) -> Void
     @State private var copied = ""
+    @State private var turn = Double(CardStore.shared.selected)
 
     var body: some View {
         let width = Layout.box.width
         ZStack {
-            RoundedRectangle(cornerRadius: 40, style: .continuous).fill(.black.opacity(0.75))
-            if let front = store.current {
-                // A copy: deleting the last card must not leave the rows dividing by a count of zero.
-                let cards = store.cards, mid = cards.firstIndex { $0.id == front.id } ?? 0
-                ForEach(Array(cards.enumerated()), id: \.element.id) { i, card in
-                    let depth = (i - mid + cards.count) % cards.count
-                    if depth < 3 {
-                        CardFace(card: card, reveal: depth == 0 && store.revealed)
-                            .scaleEffect([1, 0.88, 0.78][depth])
-                            .position(x: width / 2, y: [223, 181, 138][depth])
-                            .zIndex(Double(3 - depth))   // all above the backdrop
-                            .onTapGesture { if depth == 0 { store.toggleDetails() } else { store.selected = i } }
-                            .accessibilityLabel("Card ending \(card.number.suffix(4))")
+            RoundedRectangle(cornerRadius: 40, style: .continuous).fill(.black)
+            if store.current != nil {
+                CardStack(cards: store.cards, turn: turn, revealed: store.revealed,
+                          copy: { what, value in CardStore.copy(value); copied = what },
+                          tap: { i in if i == store.selected { store.toggleDetails() } else { store.selected = i } })
+                if !store.revealed {
+                    Button { store.toggleDetails() } label: {
+                        HStack(spacing: 8) {
+                            Text("press")
+                            SVGIcon(name: "card-space")
+                            Text("space to show details")
+                        }
+                        .font(Theme.font(13))
                     }
-                }
-                .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: mid)
-                if store.revealed {
-                    HStack(spacing: 8) {
-                        copy("Number", front.number)
-                        copy("Expiry", front.expiry)
-                        if !front.cvv.isEmpty { copy("CVV", front.cvv) }
-                        pill("Edit") { edit(front) }
-                        pill("Hide") { store.hide() }
-                    }
-                    .position(x: width / 2, y: 356)
-                } else {
-                    Button { store.toggleDetails() } label: { Text("press  ␣ space  to show details").font(Theme.font(13)) }
-                        .buttonStyle(.plain).position(x: width / 2, y: 358)
+                    .buttonStyle(.plain).position(x: width / 2, y: 358)
+                } else if !copied.isEmpty {
+                    Text("Copied \(copied)").font(Theme.font(13)).position(x: width / 2, y: 358)
                 }
             } else {
                 Text(store.problem ?? "No cards yet. Choose “Add Cards”.").font(Theme.font(16)).foregroundStyle(.gray)
@@ -448,20 +499,21 @@ struct CardsView: View {
         }
         .foregroundStyle(.white)
         .frame(width: width, height: Layout.box.height)
-        .onChange(of: store.selected) { copied = "" }
-    }
-
-    private func copy(_ what: String, _ value: String) -> some View {
-        pill(copied == what ? "Copied" : "Copy \(what)") { CardStore.copy(value); copied = what }
-    }
-
-    private func pill(_ title: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) { Text(title).font(Theme.font(12, .semibold)).padding(.horizontal, 10).frame(height: 24).background(.white.opacity(0.16), in: Capsule()) }
-            .buttonStyle(.plain)
+        .onChange(of: store.selected) {
+            copied = ""
+            // The short way round, from wherever the stack is now.
+            let n = Double(max(store.cards.count, 1))
+            var by = (Double(store.selected) - turn).truncatingRemainder(dividingBy: n)
+            if by > n / 2 { by -= n } else if by < -n / 2 { by += n }
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.26)) { turn += by }
+        }
+        .onChange(of: store.cards.map(\.id)) { turn = Double(store.selected) }
+        .onChange(of: store.revealed) { copied = "" }
+        .onAppear { turn = Double(store.selected) }
     }
 }
 
-/// The back of the pad: the details on the left, the card they make on the right. Laid out at its size on screen,
+/// The back of the pad: the details on the left, the card they make in the middle of the right. Laid out at its size on screen,
 /// not scaled like the rest of the pad, so the text fields behave.
 struct CardForm: View {
     var store = CardStore.shared
@@ -485,7 +537,7 @@ struct CardForm: View {
     var body: some View {
         FormCard(k: k, saveTitle: "Save Card", canSave: !card.number.isEmpty, done: done, save: save) {
         HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 6) {
                 field(TextField("Card number", text: $number)).focused($typing)
                     .onChange(of: number) { card.number = String(number.filter { "0123456789".contains($0) }.prefix(19)); error = nil }
                 field(TextField("Name on card", text: $card.holder))
@@ -514,13 +566,16 @@ struct CardForm: View {
             }
             .frame(width: 238)
             .onSubmit(save)   // Return in any field
+            // The preview sits in the middle of its column, Delete at the foot.
             VStack(spacing: 10) {
                 CardFace(card: card, reveal: true).scaleEffect(0.5).frame(width: CardFace.size.width / 2, height: CardFace.size.height / 2)
                     .accessibilityLabel("Preview")
                 Text(error ?? (card.expired() ? "This card has expired." : "Encrypted and kept on this Mac."))
                     .font(Theme.font(11)).foregroundStyle(error == nil ? Color.gray : .red)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
+            }
+            .frame(width: 164).frame(maxHeight: .infinity)
+            .overlay(alignment: .bottom) {
                 if editing {
                     chip(removing ? "Confirm delete" : "Delete card", removing) {
                         if !removing { removing = true }
@@ -529,9 +584,10 @@ struct CardForm: View {
                     }
                 }
             }
-            .frame(width: 164)
         }
-        .padding(.horizontal, 13).padding(.vertical, 16)
+        .padding(.horizontal, 13).padding(.vertical, 10)
+        .fixedSize(horizontal: false, vertical: true)       // Delete stays level with the last row
+        .frame(maxWidth: .infinity, maxHeight: .infinity)   // and all of it sits in the middle of the card
         }
         .onAppear {
             store.load()
@@ -540,7 +596,7 @@ struct CardForm: View {
         }
     }
 
-    private func field<F: View>(_ f: F) -> some View { f.field(size: 12, height: 32) }
+    private func field<F: View>(_ f: F) -> some View { f.field(size: 12, height: 28) }
     private func menu<V: Hashable>(_ title: String, _ selection: Binding<V>, @ViewBuilder _ choices: () -> some View) -> some View {
         HStack(spacing: 7) {
             Text(title).font(Theme.font(12)).frame(width: 52, alignment: .leading)

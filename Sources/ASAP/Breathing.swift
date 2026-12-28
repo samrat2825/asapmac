@@ -21,6 +21,8 @@ struct Breath: Equatable {
 
 /// Takes the pad's place, as the game does.
 struct BreathingView: View {
+    private static let gray = Color(hex: 0xA3A3A3)
+
     let since: Date
     @Environment(\.accessibilityReduceMotion) private var still
 
@@ -35,11 +37,20 @@ struct BreathingView: View {
     private var done: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 40, style: .continuous).fill(.black)
-            VStack(spacing: 10) {
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(.green)
-                Text("Well done!").font(Theme.font(24, .bold))
-                Text("You gave yourself a minute to breathe.\nCarry that calm into what comes next.")
-                    .font(Theme.font(14)).foregroundStyle(.gray).multilineTextAlignment(.center)
+            VStack(spacing: 32) {
+                // Floats up 7 points and back every 3.2 seconds.
+                TimelineView(.animation(paused: still)) { context in
+                    let t = context.date.timeIntervalSince(since) - Breath.length
+                    SVGIcon(name: "breathe-mascot").offset(y: still ? 0 : -3.5 * (1 - cos(2 * .pi * t / 3.2)))
+                }
+                .frame(width: 173, height: 119.9)
+                VStack(spacing: 4) {
+                    Text("Well Done!").font(Theme.font(24, .bold)).frame(height: 36)
+                    // 3 makes Onest's own line 24 points, as in Figma.
+                    Text("You gave yourself a minute to breathe.\nCarry that calm into what comes next.")
+                        .font(Theme.font(16, .medium)).foregroundStyle(Self.gray).multilineTextAlignment(.center)
+                        .lineSpacing(3).frame(height: 48)
+                }
             }
         }
         .foregroundStyle(.white)
@@ -53,30 +64,16 @@ struct BreathingView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 40, style: .continuous).fill(.black)
                 // With Reduce Motion the ring holds its size and fades instead.
-                BreathRing()
+                SVGIcon(name: "breathe-ring")
                     .scaleEffect(still ? 1 : 0.65 + 0.35 * b.fill)
                     .opacity(still ? 0.3 + 0.7 * b.fill : 1)
-                VStack(spacing: 4) {
-                    Text(b.phase.rawValue).font(Theme.font(24, .bold))
-                    Text("\(b.second)s").font(Theme.font(16, .semibold)).foregroundStyle(.gray)
+                VStack(spacing: 0) {
+                    Text(b.phase.rawValue).font(Theme.font(24, .bold)).frame(height: 36)
+                    Text("\(b.second)s").font(Theme.font(20, .bold)).foregroundStyle(Self.gray).frame(height: 30)
                 }
                 .accessibilityElement(children: .combine)
             }
             .foregroundStyle(.white)
         }
-    }
-}
-
-/// Green at the hole, through blue, to purple at the rim.
-struct BreathRing: View {
-    private static let size = 271.0, hole = 161.0
-
-    var body: some View {
-        Circle()
-            .strokeBorder(RadialGradient(stops: [.init(color: Color(hex: 0x0FCB8C), location: 0), .init(color: Color(hex: 0x1B6FD4), location: 0.45),
-                                                 .init(color: Color(hex: 0x8B3FD1), location: 0.9)],
-                                         center: .center, startRadius: Self.hole / 2, endRadius: Self.size / 2),
-                          lineWidth: (Self.size - Self.hole) / 2)
-            .frame(width: Self.size, height: Self.size)
     }
 }

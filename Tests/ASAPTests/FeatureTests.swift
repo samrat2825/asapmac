@@ -27,7 +27,29 @@ final class FeatureTests: XCTestCase {
 
     func testIconsLoad() {
         let folder = URL(fileURLWithPath: #filePath).appending(path: "../../../Assets/icons").standardized
-        for name in ["chat-mascot", "send", "copy", "pad-pause", "pad-brightness", "pad-volume"] + (Layout.row + Layout.builtIn).compactMap(\.iconName) { XCTAssertNotNil(Icons.load(name, in: folder), name) }
+        for name in ["chat-mascot", "send", "copy", "ai-sparkles", "ai-refresh", "ai-reset", "pad-pause", "speed-gauge", "speed-chevron", "speed-restart", "speed-pause", "speed-ping", "speed-upload", "timer-clock", "timer-clock-compact", "timer-pause", "timer-stop", "pad-brightness", "pad-volume", "card-nfc", "card-copy", "card-space", "breathe-ring", "breathe-mascot", "contacts-trash"] + (Layout.row + Layout.builtIn).compactMap(\.iconName) { XCTAssertNotNil(Icons.load(name, in: folder), name) }
+    }
+
+    func testResetTimeAfterTheElapsedPart() {
+        let limits = AILimits.parse("Current session: 14% used · 2h 17m of 5h · resets Dec 29 at 3:50am (Asia/Calcutta)")
+        XCTAssertEqual(limits?.session?.left, 86)
+        XCTAssertNotNil(limits?.session?.resets)
+    }
+
+    func testLogosLoad() {
+        let folder = URL(fileURLWithPath: #filePath).appending(path: "../../../Assets/icons").standardized
+        for name in ["ai-claude", "ai-chatgpt", "card-chip", "card-amex"] { XCTAssertNotNil(Icons.logo(name, in: folder), name) }
+    }
+
+    func testCardStackPlaces() {
+        for n in [1, 2, 3, 5] {
+            XCTAssertEqual((0..<n).map { CardStack.place($0, turn: 0, of: n).depth }, (0..<n).map(Double.init))
+            XCTAssertEqual((0..<n).map { CardStack.place($0, turn: 0, of: n).opacity }, Array(repeating: 1.0, count: n))   // every card shows
+            XCTAssertGreaterThan(CardStack.y(Double(n - 1), of: n) - CardFace.size.height * CardStack.scale(Double(n - 1), of: n) / 2, 0)
+            // Where a card goes from one end of the stack to the other, it cannot be seen on either side.
+            XCTAssertGreaterThanOrEqual(CardStack.y(CardStack.place(0, turn: 0.499, of: n).depth, of: n) - CardFace.size.height / 2, Layout.box.height)
+            XCTAssertEqual(CardStack.place(0, turn: 0.501, of: n).opacity, 0, accuracy: 0.01)
+        }
     }
 
     func testSealedCardsOpenOnlyWithTheirKey() throws {
@@ -133,6 +155,7 @@ final class FeatureTests: XCTestCase {
         let live = "Downlink: 9.343 Mbps, 0 RPM - Uplink: 0.000 Mbps, 0 RPM\r\u{1B}[2K\rDownlink: 1.2 Gbps, 0 RPM - Uplink: 57.216 Mbps, 0 RPM"
         XCTAssertEqual(SpeedTest.reading(from: live), SpeedTest.Reading(down: 1200, up: 57))
         XCTAssertEqual(SpeedTest.reading(from: "offline"), SpeedTest.Reading())
+        XCTAssertEqual(SpeedTest.ping(from: "icmp_seq=0 time=31.6 ms\nicmp_seq=1 time=24.4 ms"), 24)
     }
 
     func testFavoriteMonogramsTellPeopleApart() {

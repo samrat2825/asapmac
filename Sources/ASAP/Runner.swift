@@ -28,6 +28,13 @@ struct Runner {
 
     init(best: Int = 0) { self.best = best }
 
+    private static let jumpSound = NSSound(named: "Pop"), crashSound = NSSound(named: "Basso")
+    /// What the last step is heard as: leaving the ground, or crashing.
+    static func sound(from before: Runner, to after: Runner) -> NSSound? {
+        if after.over && !before.over { return crashSound }
+        return before.y == 0 && after.y > 0 ? jumpSound : nil
+    }
+
     /// Jumps from the ground; after a crash, starts again.
     mutating func jump() {
         if over { self = Runner(best: best) }

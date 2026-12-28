@@ -7,7 +7,7 @@ private struct SweptRing: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        Circle().trim(from: 0, to: shown || still ? part : 0).stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+        Circle().inset(by: 2).trim(from: 0, to: shown || still ? part : 0).stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90))
             .onAppear { withAnimation(.easeOut(duration: 0.5)) { shown = true } }
     }
 }
@@ -36,7 +36,7 @@ private struct Pulse: ViewModifier {
     @ObservationIgnored private var codex: Process?
     @ObservationIgnored let codexPath = AILimits.findCodex()      // nil: no ChatGPT row
     @ObservationIgnored private lazy var card = NotchPanel(size: CGSize(width: 455, height: height), drop: 16, fitted: true)
-    var height: CGFloat { codexPath == nil ? 161 : 209 }
+    var height: CGFloat { codexPath == nil ? 151 : 210 }   // as in Figma
 
     func toggle() {
         if open { close(); return }
@@ -162,7 +162,7 @@ private struct Pulse: ViewModifier {
     static func parse(_ text: String, now: Date = Date()) -> Limits? {
         func window(_ label: String) -> Window? {
             guard let line = text.split(separator: "\n").first(where: { $0.hasPrefix(label) }),
-                  let m = line.firstMatch(of: #/: (\d+)% used(?: · resets (.+))?/#), let used = Int(m.1) else { return nil }
+                  let m = line.firstMatch(of: #/: (\d+)% used(?:.*? · resets (.+))?/#), let used = Int(m.1) else { return nil }
             return Window(left: max(100 - used, 0), resets: m.2.flatMap { date(String($0), now: now) })
         }
         let limits = Limits(session: window("Current session"), week: window("Current week (all models)"))
@@ -192,102 +192,109 @@ private struct Pulse: ViewModifier {
 
 struct AILimitsView: View {
     var model: AILimits
+    private static let dim = Color(white: 0x71 / 255), heading = Color(white: 0x8E / 255)
+    private static let text = Color(white: 0xE3 / 255), track = Color(white: 0x39 / 255)
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color(red: 0.55, green: 0.27, blue: 0.96)).accessibilityHidden(true)
-                Text("AI Usage Tracker").font(Theme.font(14)).foregroundStyle(.gray)
+        VStack(spacing: 16) {
+            HStack(spacing: 4) {
+                SVGIcon(name: "ai-sparkles")
+                Text("AI Usage Tracker").font(Theme.font(12)).foregroundStyle(Self.dim)
                 Spacer()
-                button("arrow.triangle.2.circlepath", "Refresh") { model.refresh() }
-                    .disabled(model.state == .loading).opacity(model.state == .loading ? 0.3 : 0.7)
+                Button { model.refresh() } label: { SVGIcon(name: "ai-refresh").frame(width: 20, height: 20).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("Refresh")
+                    .disabled(model.state == .loading).opacity(model.state == .loading ? 0.3 : 1)
             }
-            .padding(.horizontal, 4).frame(height: 24)
-            VStack(spacing: 10) {
-                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
-                    GridRow {
-                        Text("Remaining").frame(width: Self.nameColumn, alignment: .leading)
-                        Text("Session").frame(width: Self.sessionColumn, alignment: .leading)
-                        Text("Period").frame(width: Self.periodColumn, alignment: .leading)
-                    }
-                    .foregroundStyle(.gray)
-                    row("Claude", "com.anthropic.claudefordesktop", model.state)
-                    if model.codexPath != nil {
-                        Rectangle().fill(.white.opacity(0.1)).frame(height: 1).gridCellUnsizedAxes(.horizontal)
-                        row("ChatGPT", "com.openai.codex", model.chatGPT)
-                    }
+            .frame(height: 20)
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Text("Remaining").frame(width: Self.nameColumn, alignment: .leading)
+                    Text("Session").frame(width: Self.sessionColumn, alignment: .leading)
+                    Text("Period").frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .font(Theme.font(14)).foregroundStyle(Self.heading)
+                .padding(.horizontal, 14).frame(height: 21).padding(.bottom, 11)
+                row("Claude", "ai-claude", .bold, model.state)
+                if model.codexPath != nil {
+                    Self.track.frame(height: 1).padding(.horizontal, 16).frame(height: 19)
+                    row("ChatGPT", "ai-chatgpt", .medium, model.chatGPT)
                 }
             }
-            .font(Theme.font(14))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.top, 10).padding(.bottom, 9)
+            .background(Color(white: 0x1C / 255), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 12)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .foregroundStyle(.white)
-        .frame(width: 455, height: model.height)
-        .background(.black, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .frame(width: 455, height: model.height, alignment: .top)
+        .background(.black, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func row(_ name: String, _ app: String, _ state: AILimits.State) -> some View {
-        GridRow {
+    private func row(_ name: String, _ logo: String, _ weight: Font.Weight, _ state: AILimits.State) -> some View {
+        HStack(spacing: 0) {
             HStack(spacing: 10) {
-                // The installed app's own icon, so no logo is shipped with ASAP.
-                if let icon = ActionSpec.openApp(app).appIcon { Image(nsImage: icon).resizable().frame(width: 38, height: 38) }
-                else { Image(systemName: "sparkle").font(.system(size: 22)).frame(width: 38, height: 38) }
-                Text(name).font(Theme.font(18, .bold))
+                if let image = Icons.logo(logo) {
+                    Image(nsImage: image).resizable().frame(width: 38.8, height: 38.8).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+                Text(name).font(Theme.font(16, weight)).foregroundStyle(Self.text)
             }
             .frame(width: Self.nameColumn, alignment: .leading)
             switch state {
             case .loading:
-                skeleton(Self.sessionColumn).accessibilityLabel("Reading \(name)’s limits")
-                skeleton(Self.periodColumn).accessibilityHidden(true)
-            case .failed(let why): Text(why).foregroundStyle(.gray).lineLimit(2).frame(width: Self.sessionColumn + Self.periodColumn + 14, alignment: .leading).gridCellColumns(2)
+                skeleton.accessibilityLabel("Reading \(name)’s limits").frame(width: Self.sessionColumn, alignment: .leading)
+                skeleton.accessibilityHidden(true).frame(maxWidth: .infinity, alignment: .leading)
+            case .failed(let why):
+                Text(why).font(Theme.font(14)).foregroundStyle(Self.dim).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             case .loaded(let limits):
-                cell(limits.session, "session", format: "HH:mm", width: Self.sessionColumn)
-                cell(limits.week, "period", format: "EEE HH:mm", width: Self.periodColumn)
+                cell(limits.session, "session", format: "HH:mm").frame(width: Self.sessionColumn, alignment: .leading)
+                cell(limits.week, "period", format: "EEE HH:mm").frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .frame(height: 38)
+        .padding(.leading, 14).padding(.trailing, 8)
+        .frame(height: 40)
     }
 
     /// The columns keep these widths whatever is in them, so nothing moves as each row's numbers arrive.
-    private static let nameColumn: CGFloat = 128, sessionColumn: CGFloat = 108, periodColumn: CGFloat = 131
+    private static let nameColumn: CGFloat = 146, sessionColumn: CGFloat = 122
 
     /// A ring and a reset time still to come, the size of the real ones.
-    private func skeleton(_ width: CGFloat) -> some View {
+    private var skeleton: some View {
         HStack(spacing: 8) {
-            Circle().stroke(.white.opacity(0.1), lineWidth: 3).frame(width: 38, height: 38)
-            Capsule().fill(.white.opacity(0.1)).frame(width: 56, height: 10)
+            Circle().inset(by: 2).stroke(Self.track, lineWidth: 4).frame(width: 38, height: 38)
+            Capsule().fill(Self.track).frame(width: 52, height: 10)
         }
-        .frame(width: width, alignment: .leading)
         .modifier(Pulse())
         .accessibilityElement(children: .ignore)
     }
 
-    @ViewBuilder private func cell(_ window: AILimits.Window?, _ name: String, format: String, width: CGFloat) -> some View {
+    @ViewBuilder private func cell(_ window: AILimits.Window?, _ name: String, format: String) -> some View {
         if let window {
             HStack(spacing: 8) {
                 ZStack {
-                    Circle().stroke(.white.opacity(0.2), lineWidth: 3)
+                    Circle().inset(by: 2).stroke(Self.track, lineWidth: 4)
                     SweptRing(part: Double(window.left) / 100)
-                    Text("\(window.left)").font(Theme.font(12, .bold)).monospacedDigit()
+                    Text("\(window.left)").font(Theme.font(14, .bold)).foregroundStyle(Self.text)
                 }
                 .frame(width: 38, height: 38)
                 if let resets = window.resets {
                     // A weekday says nothing about a day more than a week off.
-                    HStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise").font(.system(size: 11))
-                        Text(Self.time(resets, resets.timeIntervalSinceNow > 7 * 86400 ? "d MMM" : format))
+                    HStack(spacing: 5) {
+                        SVGIcon(name: "ai-reset")
+                        Text(Self.time(resets, resets.timeIntervalSinceNow > 7 * 86400 ? "d MMM" : format)).font(Theme.font(14))
                     }
-                    .foregroundStyle(.gray)
+                    .foregroundStyle(Self.dim)
                 }
             }
             .fixedSize()
-            .frame(width: width, alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(window.left) percent of the \(name) left")
-        } else {
-            Text("–").foregroundStyle(.gray).frame(width: width, alignment: .leading)
+        } else {   // the provider reports no such limit: the ring, greyed out and empty
+            HStack(spacing: 8) {
+                Circle().inset(by: 2).stroke(Self.track, lineWidth: 4).frame(width: 38, height: 38)
+                Text("--").font(Theme.font(14)).foregroundStyle(Self.dim)   // where the reset time goes
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("No \(name) limit")
         }
     }
 
@@ -296,13 +303,5 @@ struct AILimitsView: View {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = format
         return f.string(from: date).lowercased()
-    }
-
-    private func button(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).frame(width: 22, height: 22).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 }

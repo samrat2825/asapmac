@@ -6,6 +6,11 @@ enum Icons {
         folder.flatMap { NSImage(contentsOf: $0.appending(path: "\(name).svg")) }
     }
 
+    /// A provider's logo, the one raster kind here: the design has no vector of them.
+    static func logo(_ name: String, in folder: URL? = Bundle.main.resourceURL) -> NSImage? {
+        folder.flatMap { NSImage(contentsOf: $0.appending(path: "\(name).png")) }
+    }
+
     static let chatMascot = load("chat-mascot")
     static let send = load("send")
     static let copy = load("copy")

@@ -16,6 +16,7 @@ enum ServerClient {
     sleep 1
     printf 'CPU2 '; head -n 1 /proc/stat
     awk '/^MemTotal:|^MemAvailable:/ { print $1, $2 }' /proc/meminfo
+    printf 'CORES '; grep -c '^cpu[0-9]' /proc/stat
     printf 'DISK '; df -Pk / | tail -n 1
     """
 
@@ -128,7 +129,8 @@ enum ServerClient {
         }
         return try ServerReading(cpu: 100 * (1 - (b.idle - a.idle) / (b.total - a.total)),
                                  memoryUsed: (total - available) * 1024, memoryTotal: total * 1024,
-                                 diskUsed: diskUsed * 1024, diskTotal: diskTotal * 1024)
+                                 diskUsed: diskUsed * 1024, diskTotal: diskTotal * 1024,
+                                 cores: fields("CORES ").dropFirst().first.flatMap { Int($0) })
     }
 
     // PromQL strings are quoted independently of URL encoding. Never splice raw label text.
@@ -207,7 +209,9 @@ enum ServerClient {
         async let available = query("node_memory_MemAvailable_bytes{\(labels)}")
         async let size = query("node_filesystem_size_bytes{\(disk)}")
         async let free = query("node_filesystem_free_bytes{\(disk)}")
+        async let cores = query("count(node_cpu_seconds_total{\(labels),mode=\"idle\"})")
         let (c, m, a, s, f) = try await (cpu, memory, available, size, free)
-        return try ServerReading(cpu: c, memoryUsed: m - a, memoryTotal: m, diskUsed: s - f, diskTotal: s)
+        return try ServerReading(cpu: c, memoryUsed: m - a, memoryTotal: m, diskUsed: s - f, diskTotal: s,
+                                 cores: (try? await cores).flatMap { Int(exactly: $0) })   // without it the row still shows
     }
 }

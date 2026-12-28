@@ -137,20 +137,25 @@ extension View {
             .contentShape(Rectangle())
     }
 
-    func field(size: CGFloat = 14, height: CGFloat = 37) -> some View { modifier(Field(size: size, height: height)) }
+    func field(size: CGFloat = 14, height: CGFloat = 37, weight: Font.Weight = .regular, radius: CGFloat = 8, outline: Color = Theme.outline) -> some View {
+        modifier(Field(size: size, height: height, weight: weight, radius: radius, outline: outline))
+    }
 }
 
 /// A text field in an outlined box: a click anywhere in the box types into it, and the outline lights up while it does.
 private struct Field: ViewModifier {
     let size: CGFloat
     let height: CGFloat
+    let weight: Font.Weight
+    let radius: CGFloat
+    let outline: Color
     @FocusState private var focused: Bool
 
     func body(content: Content) -> some View {
-        content.textFieldStyle(.plain).font(Theme.font(size)).focused($focused)
+        content.textFieldStyle(.plain).font(Theme.font(size, weight)).focused($focused)
             .padding(.horizontal, size).frame(minHeight: height)
             .background { Color.black.onTapGesture { focused = true } }
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(focused ? Theme.blue : Theme.outline).allowsHitTesting(false))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(focused ? Theme.blue : outline).allowsHitTesting(false))
     }
 }
 

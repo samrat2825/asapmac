@@ -28,7 +28,7 @@ struct ChatView: View {
             VStack(spacing: 12 * k) {
                 VStack(spacing: 12 * k) {
                     if messages.isEmpty { empty } else { list }
-                    Rectangle().fill(Color(red: 0x33 / 255, green: 0x36 / 255, blue: 0x3D / 255)).frame(height: 1)
+                    Theme.outline.frame(height: 1)
                 }
                 input
             }
@@ -47,10 +47,11 @@ struct ChatView: View {
     private var empty: some View {
         VStack(spacing: 12 * k) {
             if let mascot = Icons.chatMascot { Image(nsImage: mascot).resizable().frame(width: 73.651 * k, height: 59 * k).accessibilityHidden(true) }
-            VStack(spacing: 8 * k) {
-                Text("ASAP Chat").font(Theme.font(16 * k, .semibold))
+            VStack(spacing: 0) {
+                Text("ASAP Chat").font(Theme.font(16 * k, .medium)).frame(height: 24 * k)
                 Text("This Chat is temporary and\nwe don’t use this data, Ask freely")
-                    .font(Theme.font(14 * k)).foregroundStyle(Color(white: 0xA3 / 255)).multilineTextAlignment(.center)
+                    .font(Theme.font(14 * k)).foregroundStyle(Color(white: 0x71 / 255)).multilineTextAlignment(.center)
+                    .lineSpacing(3 * k).padding(.vertical, 1.5 * k)   // Figma's 21 pt lines
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -87,7 +88,7 @@ struct ChatView: View {
             Text("On device").font(Theme.font(14 * k)).foregroundStyle(Color(white: 0x8E / 255)).frame(height: 36 * k)
             Button(action: send) {
                 Group { if let icon = Icons.send { Image(nsImage: icon).resizable().frame(width: 20 * k, height: 20 * k) } }
-                    .frame(width: 36 * k, height: 36 * k).background(Color(red: 0x22 / 255, green: 0x7B / 255, blue: 1).opacity(0.1), in: Circle())
+                    .frame(width: 36 * k, height: 36 * k).background(Color(red: 0x22 / 255, green: 0x7B / 255, blue: 1).opacity(messages.isEmpty ? 0.2 : 0.1), in: Circle())
             }
             .buttonStyle(.plain).disabled(answering != nil)
             .accessibilityLabel("Send")
@@ -129,10 +130,11 @@ struct ChatRow: View {
         HStack(alignment: .bottom, spacing: 8 * k) {
             if mine {
                 Spacer(minLength: 60 * k)
-                bubble(Color(white: 5 / 255), square: .bottomTrailing)
+                bubble(Theme.line, square: .bottomTrailing)
             } else {
                 if let mascot = Icons.chatMascot { Image(nsImage: mascot).resizable().frame(width: 40 * k, height: 32 * k).accessibilityHidden(true) }
                 bubble(Color(red: 0x22 / 255, green: 0x7B / 255, blue: 1).opacity(0.2), square: .bottomLeading)
+                    .layoutPriority(1)   // or it wraps at half the row, sharing it with the spacer
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(String(text.characters), forType: .string)
@@ -141,15 +143,16 @@ struct ChatRow: View {
                         .frame(width: 24 * k, height: 24 * k).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel("Copy").opacity(done ? 1 : 0).disabled(!done)
+                Spacer(minLength: 0)
             }
         }
     }
 
     private func bubble(_ fill: Color, square: Alignment) -> some View {
         let r = 16 * k
-        return Text(text).font(Theme.font(16 * k)).foregroundStyle(Color(white: 0xF5 / 255)).textSelection(.enabled)
+        return Text(text).font(Theme.font(16 * k, .medium)).foregroundStyle(.white).textSelection(.enabled)
+            .lineSpacing(3.6 * k).padding(.vertical, 1.8 * k)   // Figma's 24 pt lines
             .padding(r)
-            .frame(maxWidth: square == .bottomLeading ? .infinity : nil, alignment: .leading)   // the reply takes the row
             .background(fill, in: UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: square == .bottomLeading ? 0 : r,
                                                          bottomTrailingRadius: square == .bottomTrailing ? 0 : r, topTrailingRadius: r))
     }

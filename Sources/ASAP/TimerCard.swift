@@ -27,15 +27,16 @@ import SwiftUI
     @ObservationIgnored private let sound = NSSound(named: "Glass")
 
     static let wing = 68.0                               // on each side of the notch when compact
-    static let card = CGSize(width: 229, height: 96)     // open
+    static let card = CGSize(width: 233, height: 89)     // open, as in Figma
     static let gap = 8.0                                 // between the notch and the open card
+    static let flare = 12.0                              // the compact island's outward curve into the top edge
     private(set) var zoom: CGFloat = 1                   // the contents; the notch is as big as it is
 
     func size(_ island: Island) -> CGSize {
         switch island {
         case .closed: notch
-        case .compact: CGSize(width: notch.width + 2 * Self.wing * zoom, height: notch.height)
-        case .open: CGSize(width: max(Self.card.width * zoom, notch.width + 2 * Self.wing * zoom), height: notch.height + (Self.gap + Self.card.height) * zoom)
+        case .compact: CGSize(width: notch.width + 2 * (Self.wing * zoom + Self.flare), height: notch.height)
+        case .open: CGSize(width: max(Self.card.width * zoom, size(.compact).width), height: notch.height + (Self.gap + Self.card.height) * zoom)
         }
     }
 
@@ -144,9 +145,10 @@ struct TimerView: View {
         let open = model.island == .open
         let size = open ? CGSize(width: TimerModel.card.width * model.zoom, height: TimerModel.card.height * model.zoom) : model.size(model.island)
         // Open, it has left the notch and is round all over; otherwise it is part of the notch, square on top.
-        let top = open ? 20 * model.zoom : 0, bottom = open ? 20 * model.zoom : 10
+        let top = open ? 16 * model.zoom : 0, bottom = open ? 16 * model.zoom : model.island == .compact ? 16 : 10
+        let flare = model.island == .compact ? TimerModel.flare : 0
         ZStack(alignment: .top) {
-            UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom, bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous).fill(.black)
+            IslandShape(flare: flare, top: top, bottom: bottom).fill(.black)
             // Content fades in once the shape has grown, and is gone at once when it shrinks.
             if model.island == .compact { compact(left, paused: c?.end == nil).transition(Self.fade) }
             if open { card(paused: c?.end == nil, left).transition(Self.fade) }
@@ -164,11 +166,15 @@ struct TimerView: View {
 
     private func compact(_ left: TimeInterval, paused: Bool) -> some View {
         HStack(spacing: 0) {
-            Image(systemName: paused ? "pause.fill" : "stopwatch").font(.system(size: 14, weight: .semibold)).foregroundStyle(.blue).frame(width: TimerModel.wing)
+            Group {
+                if paused { icon("timer-pause", 20).foregroundStyle(Theme.blue) } else { SVGIcon(name: "timer-clock-compact") }
+            }
+            .frame(width: TimerModel.wing)
             Spacer(minLength: model.notch.width / model.zoom)
-            Text(Countdown.text(left)).font(Theme.font(14, .semibold)).monospacedDigit()
+            Text(Countdown.text(left)).font(Theme.font(14, .bold))
                 .lineLimit(1).minimumScaleFactor(0.7).frame(width: TimerModel.wing)
         }
+        .padding(.horizontal, TimerModel.flare / model.zoom)
         .frame(width: model.size(.compact).width / model.zoom, height: model.notch.height / model.zoom)
         .scaleEffect(model.zoom, anchor: .top)
         .frame(width: model.size(.compact).width, height: model.notch.height, alignment: .top)
@@ -177,40 +183,68 @@ struct TimerView: View {
     }
 
     private func card(paused: Bool, _ left: TimeInterval) -> some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 5) {
-                Image(systemName: "stopwatch").fontWeight(.semibold).foregroundStyle(.blue)
-                Text(model.ringing ? "Time’s up" : "Timer").foregroundStyle(.gray)
+        VStack(spacing: 8) {
+            HStack(spacing: 4) {
+                SVGIcon(name: "timer-clock")
+                Text(model.ringing ? "Time’s up" : "Timer").font(Theme.font(14)).foregroundStyle(Color(white: 0x71 / 255))
             }
-            .font(Theme.font(14))
-            HStack(spacing: 0) {
-                button(paused ? "play" : nil, paused ? "Resume timer" : "Pause timer", .white, .white.opacity(0.07)) { model.togglePause() }
+            .frame(height: 21)
+            HStack(spacing: 12) {
+                button(paused ? "pad-play" : "timer-pause", paused ? "Resume timer" : "Pause timer", Color(white: 0x1C / 255)) { model.togglePause() }
                     .disabled(model.ringing).opacity(model.ringing ? 0.3 : 1)
-                Text(Countdown.text(left)).font(Theme.font(40, .bold)).monospacedDigit()
+                Text(Countdown.text(left)).font(Theme.font(40, .bold))
                     .foregroundStyle(model.ringing ? .blue : .white).lineLimit(1).minimumScaleFactor(0.5)
-                    .frame(maxWidth: .infinity)
-                button("xmark", "Stop timer", Color(red: 1, green: 0.36, blue: 0.36), .red.opacity(0.2)) { model.cancel() }
+                    .frame(width: 105, height: 40)
+                button("timer-stop", "Stop timer", Color(red: 0xF3 / 255, green: 0x4F / 255, blue: 0x55 / 255).opacity(0.1)) { model.cancel() }
             }
-            .padding(.horizontal, 12)
         }
-        .padding(.top, 10)
+        .padding(.top, 8)
         .frame(width: TimerModel.card.width, height: TimerModel.card.height, alignment: .top)
         .scaleEffect(model.zoom, anchor: .top)
         .frame(width: TimerModel.card.width * model.zoom, height: TimerModel.card.height * model.zoom, alignment: .top)
     }
 
-    private func button(_ symbol: String?, _ label: String, _ ink: Color, _ fill: Color, _ action: @escaping () -> Void) -> some View {
+    /// A Figma icon tinted with the foreground style.
+    @ViewBuilder private func icon(_ name: String, _ side: CGFloat) -> some View {
+        if let image = Icons.template(name, side) { Image(nsImage: image) }
+    }
+
+    private func button(_ name: String, _ label: String, _ fill: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
-                if let symbol { Image(systemName: symbol).font(.system(size: 18, weight: .semibold)) }
-                else {   // SF Symbols has no outlined pause
-                    HStack(spacing: 4) { ForEach(0..<2, id: \.self) { _ in RoundedRectangle(cornerRadius: 2.5).strokeBorder(lineWidth: 2).frame(width: 7, height: 19) } }
-                }
+                if name == "pad-play" { icon(name, 24) } else { SVGIcon(name: name) }
             }
-            .foregroundStyle(ink)
             .frame(width: 40, height: 40).background(fill, in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+/// Black from the screen's top edge: `flare` curves outward into that edge, `top` rounds the corners of a detached card.
+struct IslandShape: Shape {
+    var flare: CGFloat, top: CGFloat, bottom: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { .init(flare, .init(top, bottom)) }
+        set { flare = newValue.first; top = newValue.second.first; bottom = newValue.second.second }
+    }
+
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        // A quarter circle from `a` to `b` around the corner they share.
+        func turn(_ a: CGPoint, _ corner: CGPoint, _ b: CGPoint) {
+            func toward(_ x: CGPoint) -> CGPoint { CGPoint(x: x.x + 0.55 * (corner.x - x.x), y: x.y + 0.55 * (corner.y - x.y)) }
+            p.addLine(to: a)
+            p.addCurve(to: b, control1: toward(a), control2: toward(b))
+        }
+        let left = r.minX + flare, right = r.maxX - flare
+        p.move(to: CGPoint(x: left - flare + top, y: r.minY))
+        turn(CGPoint(x: right + flare - top, y: r.minY), CGPoint(x: right, y: r.minY), CGPoint(x: right, y: r.minY + flare + top))
+        turn(CGPoint(x: right, y: r.maxY - bottom), CGPoint(x: right, y: r.maxY), CGPoint(x: right - bottom, y: r.maxY))
+        turn(CGPoint(x: left + bottom, y: r.maxY), CGPoint(x: left, y: r.maxY), CGPoint(x: left, y: r.maxY - bottom))
+        turn(CGPoint(x: left, y: r.minY + flare + top), CGPoint(x: left, y: r.minY), CGPoint(x: left - flare + top, y: r.minY))
+        p.closeSubpath()
+        return p
     }
 }

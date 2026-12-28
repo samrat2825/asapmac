@@ -10,6 +10,18 @@ final class RunnerTests: XCTestCase {
         }
     }
 
+    func testSoundsOnJumpAndCrashOnly() {
+        var game = Runner()
+        func stepped() -> NSSound? { let before = game; game.step(1.0 / 60); return Runner.sound(from: before, to: game) }
+        XCTAssertNil(stepped())
+        game.jump()
+        XCTAssertEqual(stepped()?.name, "Pop")
+        XCTAssertNil(stepped())
+        var crash: [String] = []
+        for _ in 0..<1200 { if let name = stepped()?.name { crash.append(name) } }
+        XCTAssertEqual(crash, ["Basso"])
+    }
+
     func testStandingStillCrashesAndKeepsBest() {
         var game = Runner()
         play(&game, seconds: 20, jumping: false)

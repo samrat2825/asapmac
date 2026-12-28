@@ -144,11 +144,12 @@ struct ServerReading: Equatable {
     let memoryTotal: Double
     let diskUsed: Double
     let diskTotal: Double
+    let cores: Int?
 
     var memoryPercent: Double { memoryUsed / memoryTotal * 100 }
     var diskPercent: Double { diskUsed / diskTotal * 100 }
 
-    init(cpu: Double, memoryUsed: Double, memoryTotal: Double, diskUsed: Double, diskTotal: Double) throws {
+    init(cpu: Double, memoryUsed: Double, memoryTotal: Double, diskUsed: Double, diskTotal: Double, cores: Int? = nil) throws {
         guard [cpu, memoryUsed, memoryTotal, diskUsed, diskTotal].allSatisfy(\.isFinite),
               (0...100).contains(cpu), memoryTotal > 0, diskTotal > 0,
               memoryUsed >= 0, memoryUsed <= memoryTotal, diskUsed >= 0, diskUsed <= diskTotal else {
@@ -159,6 +160,7 @@ struct ServerReading: Equatable {
         self.memoryTotal = memoryTotal
         self.diskUsed = diskUsed
         self.diskTotal = diskTotal
+        self.cores = cores.flatMap { $0 > 0 ? $0 : nil }
     }
 }
 

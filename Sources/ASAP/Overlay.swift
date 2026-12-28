@@ -22,6 +22,9 @@ import SwiftUI
     var timerChoice: TimerChoice?     // under the finger
     var minutes = 30                  // the list's own length
     var game: Runner?         // the pad is showing ASAP Run
+    var muted = UserDefaults.standard.bool(forKey: "runner.muted") {   // ASAP Run's sounds
+        didSet { UserDefaults.standard.set(muted, forKey: "runner.muted") }
+    }
     var screen: PadScreen?    // or another feature has its place
     var shelfScroll = 0.0     // how far the shelf is scrolled, in `Layout.size` points
     var shown = false         // the pad is on screen, so the mascot may move
@@ -39,15 +42,19 @@ import SwiftUI
     @ObservationIgnored var addFavorite: () -> Void = {}
     @ObservationIgnored var closeForm: () -> Void = {}
     @ObservationIgnored var addEntry: () -> Void = {}   // a task or a presenter note
+    @ObservationIgnored var editNote: (Int) -> Void = { _ in }
     @ObservationIgnored var playing: () -> Bool = { false }   // is Spotify playing? The play tile shows pause then
     @ObservationIgnored var pointer: () -> CGPoint? = { nil }   // the mouse pointer in `Layout.size`'s points
     @ObservationIgnored var reached: () -> Void = {}             // a call or a message was started
+    @ObservationIgnored var setPrivate: (Bool) -> Void = { _ in }
+    /// Worth keeping out of screenshots: notes, a card number being typed, or one shown in full. Masked cards are not.
+    var secret: Bool { switch screen { case .notes, .cardForm: true; case .cards: CardStore.shared.revealed; default: false } }
     @ObservationIgnored var editCard: (PaymentCard?) -> Void = { _ in }   // nil adds one
 }
 
 struct StrokeEnd: Equatable { let id = UUID(); let points: [CGPoint]; let matched: Bool }
 
-enum PadScreen: Equatable { case breathing(since: Date), contacts, cards, cardForm(PaymentCard?), contactForm, notes, notesForm, tasks, taskForm, chat }
+enum PadScreen: Equatable { case breathing(since: Date), contacts, cards, cardForm(PaymentCard?), contactForm, notes, notesForm(Int?), tasks, taskForm, chat }
 
 /// The pad as drawn in Figma, at `Layout.size`: the shelf of features above the outlined trackpad area.
 struct PadView: View {
@@ -60,29 +67,45 @@ struct PadView: View {
         let size = Layout.size, box = Layout.box
         ZStack(alignment: .topLeading) {
             if let game = state.game {
-                ScreenWindow(state: state, accessory: { ScorePill(game: game) }) {
+                ScreenWindow(state: state, gap: 12, accessory: {
+                    HStack(spacing: 8) {
+                        ScorePill(game: game)
+                        PillButton(title: state.muted ? "Unmute (M)" : "Mute (M)", fill: .black) { state.muted.toggle() }
+                    }
+                }) {
                     RunnerView(game: game).onTapGesture { state.jump() }
                 }
             } else if let screen = state.screen {
                 switch screen {
                 case .breathing(let since):
-                    ScreenWindow(state: state, accessory: { EmptyView() }) { BreathingView(since: since) }
+                    ScreenWindow(state: state, accessory: {
+                        // Offered once the minute is up.
+                        TimelineView(.periodic(from: since, by: 1)) { clock in
+                            if clock.date.timeIntervalSince(since) >= Breath.length {
+                                PillButton(title: "Breath Again", fill: .black) { state.screen = .breathing(since: Date()) }
+                            }
+                        }
+                        .fixedSize()
+                        .id(since)
+                    }) { BreathingView(since: since).id(since) }
                 case .contacts:
                     ScreenWindow(state: state, accessory: {
-                        PillButton(title: "Add Favorites", fill: .black) { state.addFavorite() }
-                    }) { FavoritesView(reached: { state.reached() }) }
+                        if Favorites.shared.removing == nil { PillButton(title: "Add Favorites", fill: .black) { state.addFavorite() } }
+                    }) { FavoritesView(reached: { state.reached() }, pointer: state.pointer) }
                 case .tasks:
                     ScreenWindow(state: state, gap: 12, accessory: {
                         PillButton(title: "Add Tasks", fill: .black) { state.addEntry() }
                     }) { TasksView() }
                 case .notes:
                     ScreenWindow(state: state, gap: 12, accessory: {
-                        PillButton(title: "Add Notes", fill: .black) { state.addEntry() }
-                    }) { NotesView() }
+                        PillButton(title: "New Notes", fill: .black) { state.addEntry() }
+                    }) { NotesView(edit: state.editNote) }
                 case .cards:
-                    ScreenWindow(state: state, accessory: {
-                        PillButton(title: "Add Cards", fill: .black) { state.editCard(nil) }
-                    }) { CardsView { state.editCard($0) } }
+                    ScreenWindow(state: state, gap: 12, accessory: {
+                        // Editing is offered once Touch ID has shown the card.
+                        let card = CardStore.shared.revealed ? CardStore.shared.current : nil
+                        PillButton(title: card == nil ? "Add Cards" : "Edit", fill: .black) { state.editCard(card) }
+                    }) { CardsView() }
                 case .cardForm, .contactForm, .taskForm, .notesForm, .chat:
                     EmptyView()   // drawn by the window, unscaled
                 }
@@ -304,12 +327,12 @@ private struct ScorePill: View {
     var body: some View {
         // Every hundred the score blinks.
         let blink = game.score >= 100 && game.score % 100 < 15 && !game.over && game.score % 6 >= 3
-        Pill(height: 32) {
+        Pill(height: 32, padding: 8) {
             HStack(spacing: 10) {
-                Text(String(format: "HI %05d", max(game.best, game.score))).foregroundStyle(.gray)
-                Text(String(format: "%05d", game.score)).opacity(blink ? 0 : 1)
+                Text(String(format: "HI %05d", max(game.best, game.score))).foregroundStyle(Color(red: 152 / 255, green: 150 / 255, blue: 138 / 255))
+                Text(String(format: "%05d", game.score)).foregroundStyle(Color(red: 207 / 255, green: 204 / 255, blue: 193 / 255)).opacity(blink ? 0 : 1)
             }
-            .font(.system(size: Runner.text, weight: .bold, design: .monospaced))
+            .font(.system(size: 18, weight: .bold, design: .monospaced))
         }
     }
 }
@@ -330,7 +353,7 @@ struct TimerList: View {
             }
             .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
-        .font(Theme.font(16))
+        .font(Theme.font(16, .medium))
         .foregroundStyle(.white)
         .frame(width: 123)
         .animation(still ? nil : .snappy(duration: 0.16), value: state.timerChoice)
@@ -438,6 +461,7 @@ private struct PadWindowView: View {
         let here = !state.away || still
         ZStack(alignment: .bottom) {
             PadView(state: state)
+                .onChange(of: state.secret) { state.setPrivate(state.secret) }
                 .scaleEffect(here ? 1 : 0.96, anchor: .bottom)   // from the bottom: the window has no room below
                 .animation(here && !still ? .spring(duration: 0.28, bounce: 0.2) : nil, value: here)
                 .padding(.horizontal, Overlay.margin)
@@ -448,8 +472,8 @@ private struct PadWindowView: View {
                 ChatView(k: s) { state.closeScreen() }
             } else if state.screen == .taskForm {
                 TasksView(k: s, adding: true) { state.closeForm() }   // the same size as the list it came from
-            } else if state.screen == .notesForm {
-                NotesView(k: s, adding: true) { state.closeForm() }
+            } else if case .notesForm(let note) = state.screen {
+                NotesView(k: s, adding: true, editing: note) { state.closeForm() }
             } else if state.formUp {
                 back.frame(width: max(Layout.box.width * s, 440), height: max(Layout.box.height * s, 260) + 40 * s)   // 40: the pills above
             }
@@ -502,6 +526,7 @@ final class Overlay {
             let m = NSEvent.mouseLocation, f = panel.frame
             return CGPoint(x: (m.x - f.minX) / state.scale - Overlay.margin, y: (f.maxY - m.y) / state.scale - Overlay.headroom)
         }
+        state.setPrivate = { [weak self] in self?.setPrivate($0) }
     }
 
     /// Is this screen point on the visible pad or the timer's list? The room beside them does not count.
@@ -520,7 +545,7 @@ final class Overlay {
         return panel.isVisible && !state.busy && row.contains(p)
     }
 
-    /// Keeps the pad out of screenshots and shares while it shows cards. Newer capture APIs may ignore this.
+    /// Keeps the pad out of screenshots and shares while it shows something secret. Newer capture APIs may ignore this.
     func setPrivate(_ on: Bool) { panel.sharingType = on ? .none : .readOnly }
 
     /// Lets the pad take the keyboard while the card form is up, without bringing ASAP in front of the app being used.

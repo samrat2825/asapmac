@@ -6,81 +6,112 @@ import AppKit
 struct NotesView: View {
     var k: CGFloat = 1
     var adding = false
+    var editing: Int?     // the card the form opens on, nil for a new one
+    var edit: (Int) -> Void = { _ in }
     var done: () -> Void = {}
     @AppStorage("presenterNotes.text") private var text = ""
-    @AppStorage("presenterNotes.size") private var size = 22.0
+    @AppStorage("presenterNotes.size") private var size = 16.0
     @State private var entry = ""
-    @State private var editing: Int?      // the card in the field, nil for a new one
+    @State private var target: Int?       // the card in the field, nil for a new one
     @FocusState private var typing: Bool
     @Environment(\.accessibilityReduceMotion) private var still
+
+    private static let emptyIcon = Icons.load("notes-empty")
+    private static let editIcon = Icons.load("notes-edit")
+    private static let trashIcon = Icons.load("contacts-trash")   // the same drawing as the notes' one
+    private static let dim = Color(hex: 0x717171)
 
     var body: some View {
         let cards = CueCards.pages(text).filter { !$0.isEmpty }
         ListCard(title: "Deck Notes", k: k, adding: adding, close: done, save: save) {
-            HStack(spacing: 14 * k) {
-                sizeButton("textformat.size.smaller", "Smaller text", -2)
-                sizeButton("textformat.size.larger", "Larger text", 2)
+            HStack(spacing: 8 * k) {
+                sizeButton(12, "Smaller text", -2)
+                sizeButton(16, "Larger text", 2)
             }
         } content: {
             if adding {
                 // Return saves; ⌥Return starts a new line.
-                TextField("Type your note here", text: $entry, axis: .vertical)
-                    .textFieldStyle(.plain).font(Theme.font(20 * k)).lineLimit(1...3).focused($typing)
+                TextField("Note", text: $entry, prompt: Text("Type and press Enter to add notes.").foregroundStyle(Self.dim), axis: .vertical)
+                    .labelsHidden().textFieldStyle(.plain).font(Theme.font(20 * k, .medium)).lineLimit(1...3).focused($typing)
                     .onSubmit(save)
-                    .padding(.vertical, 14 * k)
-                ListLine()
+                if !cards.isEmpty { ListLine() }
             }
-            ScrollViewReader { scroll in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(Array(cards.enumerated()), id: \.offset) { i, card in
-                            if i > 0 { ListLine().opacity(0.5) }
-                            row(i, card).id(i).transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                        if cards.isEmpty {
-                            Text("No notes yet").font(Theme.font(16 * k)).foregroundStyle(.gray).padding(.top, 40 * k)
-                        }
-                    }
-                    .padding(.vertical, 8 * k)
+            if cards.isEmpty && !adding {
+                VStack(spacing: 12 * k) {
+                    symbol(Self.emptyIcon, "note.text", 40)
+                    Text("No notes yet").font(Theme.font(14 * k)).foregroundStyle(Self.dim)
                 }
-                .scrollIndicators(.never)
-                .onChange(of: cards.count) { old, new in
-                    if new > old { withAnimation(still ? nil : .smooth(duration: 0.26)) { scroll.scrollTo(new - 1) } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, 24 * k)
+            } else {
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(spacing: 16 * k) {
+                            ForEach(Array(cards.enumerated()), id: \.offset) { i, card in
+                                row(i, card).id(i).transition(.move(edge: .top).combined(with: .opacity))
+                            }
+                        }
+                        .padding(.bottom, 44 * k)   // the last row can be scrolled clear of the fade
+                    }
+                    .scrollIndicators(.never)
+                    .onChange(of: cards.count) { old, new in
+                        if new > old { withAnimation(still ? nil : .smooth(duration: 0.26)) { scroll.scrollTo(new - 1) } }
+                    }
                 }
             }
         }
-        .onAppear { typing = adding }
+        .onAppear {
+            typing = adding
+            let cards = CueCards.pages(text).filter { !$0.isEmpty }
+            if let editing, cards.indices.contains(editing) {
+                entry = cards[editing]; target = editing
+                // Focusing selects everything, and the next key would replace the note: put the cursor at the end.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { (NSApp.windows.first(where: \.isKeyWindow)?.firstResponder as? NSTextView)?.moveToEndOfDocument(nil) }
+            }
+        }
     }
 
     private func row(_ i: Int, _ card: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12 * k) {
-            Text("\(i + 1)").font(Theme.font(14 * k)).monospacedDigit().foregroundStyle(.gray)
+        HStack(spacing: 12 * k) {
+            // Figma clips a note to two lines; these are read while presenting, so the whole of it shows.
             Text(verbatim: card).font(Theme.font(size * k, .medium))
+                .lineSpacing(0.225 * size * k).padding(.vertical, 0.1125 * size * k)   // lines 1.5 times the size
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if adding {
-                icon("pencil", "Edit note \(i + 1)") { entry = card; editing = i; typing = true }
-                icon("xmark", "Delete note \(i + 1)") { text = CueCards.removing(i, from: text); editing = nil; entry = "" }
+            HStack(spacing: 8 * k) {
+                circle("Edit note \(i + 1)", action: {
+                    if adding { entry = card; target = i; typing = true } else { edit(i) }
+                }) { symbol(Self.editIcon, "pencil", 16) }
+                circle("Delete note \(i + 1)", action: {
+                    text = CueCards.removing(i, from: text); target = nil; entry = ""
+                }) { symbol(Self.trashIcon, "trash", 16) }
             }
         }
-        .padding(.vertical, 10 * k)
     }
 
-    private func icon(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(.system(size: 14 * k)).foregroundStyle(.gray) }
+    /// A Figma icon, or the system symbol in a bare `swift run`.
+    @ViewBuilder private func symbol(_ icon: NSImage?, _ fallback: String, _ side: CGFloat) -> some View {
+        Group {
+            if let icon { Image(nsImage: icon).resizable() }
+            else { Image(systemName: fallback).resizable().scaledToFit().foregroundStyle(.gray) }
+        }
+        .frame(width: side * k, height: side * k)
+    }
+
+    private func circle(_ label: String, action: @escaping () -> Void, @ViewBuilder content: () -> some View) -> some View {
+        Button(action: action) { content().frame(width: 32 * k, height: 32 * k).background(Theme.line, in: Circle()).contentShape(Circle()) }
             .buttonStyle(.plain).accessibilityLabel(label)
     }
 
-    private func sizeButton(_ symbol: String, _ label: String, _ step: Double) -> some View {
-        Button { size = min(max(size + step, 14), 44) } label: { Image(systemName: symbol).font(.system(size: 20 * k)).foregroundStyle(.gray) }
-            .buttonStyle(.plain).accessibilityLabel(label)
+    private func sizeButton(_ points: CGFloat, _ label: String, _ step: Double) -> some View {
+        circle(label, action: { size = min(max(size + step, 14), 44) }) { Text("A").font(Theme.font(points * k, .bold)) }
     }
 
     /// Return and the Save button: keep what was typed and stay for the next one. With nothing typed, go back to the list.
     private func save() {
         if entry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return done() }
-        withAnimation(still ? nil : .smooth(duration: 0.26)) { text = CueCards.saving(entry, at: editing, in: text) }
+        withAnimation(still ? nil : .smooth(duration: 0.26)) { text = CueCards.saving(entry, at: target, in: text) }
         entry = ""
-        editing = nil
+        target = nil
         typing = true
     }
 }

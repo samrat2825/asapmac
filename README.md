@@ -55,7 +55,7 @@ Click **Mirror** on the shelf to check how you look before a call: your camera s
 
 ## Breathing
 
-Click **Breathing** on the shelf. A green-to-purple ring takes the pad's place and paces three seconds in (it grows), three held, four out (it shrinks), for a minute, then says well done. **Esc** closes it.
+Click **Breathing** on the shelf. A green-to-purple ring takes the pad's place and paces three seconds in (it grows), three held, four out (it shrinks), for a minute, then says well done, with **Breath Again** to start over. **Esc** closes it.
 
 ## Speed Test
 
@@ -71,15 +71,15 @@ The tile appears only on Macs with Apple silicon, macOS 26 or later and Apple In
 
 Click **Cards** on the shelf, then **Add Cards**: the pad flips over, the details go on the left and the card is drawn on the right. **Esc** flips back. Visa, Mastercard, RuPay and American Express are told from the number; type, bank and network are menus; the colour follows the bank (an approximation, not the bank's card art) unless you pick your own. CVV is optional.
 
-On the pad, swipe two fingers up, down or sideways while holding the key (or press the arrow keys, or click a card behind) to go through the stack. **Space** asks for Touch ID or your password and then shows the number, with buttons to copy it. **Esc** closes. Opening Cards the first time asks for Touch ID or your password. Cards are encrypted with a Secure Enclave key, so they can't be copied to another Mac, and are never sent anywhere (Macs without a Secure Enclave keep them in the Keychain). Don't count on the hiding from screen shares: newer capture APIs can ignore it.
+On the pad, swipe two fingers up, down or sideways while holding the key (or press the arrow keys, or click a card behind) to go through the stack. **Space** asks for Touch ID or your password and then shows the number, expiry and CVV, each with a copy button; **Edit** appears above the card. **Esc** closes. Opening Cards the first time asks for Touch ID or your password. Cards are encrypted with a Secure Enclave key, so they can't be copied to another Mac, and are never sent anywhere (Macs without a Secure Enclave keep them in the Keychain). Every saved card shows in the stack. Screenshots show masked cards, but leave the pad out while a card is being typed in or its details are shown; don't count on that for screen shares, as newer capture APIs can ignore it.
 
 ## Favorites
 
-Click **Favorites** and click **Add Favorites**: the pad flips over to a short form, where you type a name and number or pick someone from Contacts. To remove someone, pick their face and click **Remove** twice; to change them, remove and add them again. Click a face (or swipe two fingers while holding the key), then click FaceTime or Message; the pad unlocks and gets out of the way. With WhatsApp installed, a third button opens the person's chat there, where the call button is; WhatsApp has no link that starts a call. It needs the number with its country code. **Esc** closes.
+Click **Favorites** and click **Add Favorites**: the pad flips over to a short form, where you type a name and number or pick someone from Contacts. To remove someone, pick their face, point at their name, click the bin that appears and confirm with **Delete**; to change them, remove and add them again. Click a face (or swipe two fingers while holding the key), then click FaceTime or Message; the pad unlocks and gets out of the way. With WhatsApp installed, a third button opens the person's chat there, where the call button is; WhatsApp has no link that starts a call. It needs the number with its country code. **Esc** closes.
 
 ## My Tasks
 
-Click **My Tasks** on the shelf. Click a circle to mark a task done; done ones move below the line, and the count at the top shows how many are done. **Add Tasks** opens a text field: type, pick **High**, **Medium** or **Low** if you like, and press **Return** or click **Save**. While it is open, **×** deletes a task. Tasks are saved on this Mac. **Esc** closes.
+Click **My Tasks** on the shelf. Click a circle to mark a task done; done ones move below the line, and the count at the top shows how many are done. **Add Tasks** opens a text field: type, pick **High**, **Medium** or **Low** if you like, and press **Return** or click **Done**. While it is open, **×** replaces each circle or tick and deletes the task. Tasks are saved on this Mac. **Esc** closes.
 
 ## AI Limits
 
@@ -122,7 +122,7 @@ The first version supports Linux servers (including cloud VMs and home servers);
 
 ## Deck Notes
 
-Click **Deck Notes** on the shelf: the pad flips over and stays up, also while you switch to your slides. Choose **Add Notes**, type a cue and press Return (⌥Return starts a new line); each one is added to the numbered list, where you can also edit or delete it. Scroll the list and change the text size from the card. **Esc to exit** (or the Esc key) flips it back; while the notes are up, Esc does not reach the slide show. The pad asks to be left out of screen captures, but don't count on it. The app saves plain text in local preferences. Avoid storing secrets.
+Click **Deck Notes** on the shelf: the pad flips over and stays up, also while you switch to your slides. Choose **New Notes**, type a cue and press Return (⌥Return starts a new line); each one is added to the list. The pencil edits a note and the bin deletes it. Scroll the list, and use the two **A** buttons to change the text size. **Esc to exit** (or the Esc key) flips it back; while the notes are up, Esc does not reach the slide show. The pad asks to be left out of screen captures, but don't count on it. The app saves plain text in local preferences. Avoid storing secrets.
 
 **Sharing a display can show this window.** Share just your slide window or browser tab and check from a second device before revealing anything. Cover hides the contents manually. Reopening starts covered. ASAP cannot detect or prevent capture.
 
@@ -139,7 +139,7 @@ The covers fill in as songs play: a song ASAP has not seen yet shows a soft grad
 
 ## ASAP Run
 
-Click **ASAP Run** on the shelf. The pad spins into an endless runner drawn like a subway map on black: the ASAP mascot runs along the lines, and you press **Space** to jump stacks of coloured keyboard keys that keep coming faster. Stacks grow to three keys at 150 points, and wide keys join at 300. Your best score is kept. **Esc** or switching apps closes it. While it is open, Space goes to the game and not to other apps.
+Click **ASAP Run** on the shelf. The pad spins into an endless runner drawn like a subway map on black: the ASAP mascot runs along the lines, and you press **Space** to jump stacks of coloured keyboard keys that keep coming faster. Stacks grow to three keys at 150 points, and wide keys join at 300. Your best score is kept. Jumping and crashing make a sound; **M** or the pill above the game mutes it. **Esc** or switching apps closes it. While it is open, Space goes to the game and not to other apps.
 
 ## Updates, feedback and usage counts
 

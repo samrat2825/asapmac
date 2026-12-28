@@ -56,6 +56,7 @@ struct Favorite: Codable, Identifiable, Equatable {
     static let shared = Favorites()
     var people: [Favorite] { didSet { UserDefaults.standard.set(try? JSONEncoder().encode(people), forKey: "favorites") } }
     var selected = 0
+    var removing: Favorite.ID?   // whose delete is being confirmed; the pad hides Add Favorites meanwhile
 
     private init() {
         people = UserDefaults.standard.data(forKey: "favorites").flatMap { try? JSONDecoder().decode([Favorite].self, from: $0) } ?? []
@@ -63,6 +64,7 @@ struct Favorite: Codable, Identifiable, Equatable {
 
     func remove(_ id: Favorite.ID) {
         people.removeAll { $0.id == id }
+        removing = nil
         step(0)
     }
 
@@ -75,14 +77,17 @@ struct FavoritesView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var favorites = Favorites.shared
     var reached: () -> Void = {}
+    var pointer: () -> CGPoint? = { nil }   // in `Layout.size`'s points; `onHover` never fires on the pad's panel
     @State private var whatsApp = false
-    @State private var removing: Favorite.ID?   // the person whose Remove was clicked once
+    @State private var hovering = false         // over the header: the trash shows
     @State private var copied: Favorite.ID?     // whose number is on the pasteboard
 
     var body: some View {
         ZStack {
             Color.black
-            if let person = favorites.current {
+            if let person = favorites.current, favorites.removing == person.id {
+                confirm(person)
+            } else if let person = favorites.current {
                 let mid = favorites.people.firstIndex { $0.id == person.id } ?? 0
                 VStack(spacing: 32) {
                     header(person)
@@ -111,15 +116,6 @@ struct FavoritesView: View {
                         }
                     }
                 }
-                // Not in the design, but the only way to lose someone. Two clicks, so a stray one loses nobody.
-                Button(removing == person.id ? "Remove \(person.name)?" : "Remove") {
-                    if removing == person.id { favorites.remove(person.id); removing = nil } else { removing = person.id }
-                }
-                .buttonStyle(.plain).font(Theme.font(12, .medium)).lineLimit(1)
-                .foregroundStyle(removing == person.id ? .red : .white.opacity(0.4))
-                .frame(maxWidth: 190, alignment: .trailing)
-                .padding(.trailing, 28).padding(.bottom, 20)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             } else {
                 Text("Add a favourite").font(Theme.font(24, .bold))
             }
@@ -127,13 +123,31 @@ struct FavoritesView: View {
         .foregroundStyle(.white)
         .frame(width: width, height: Layout.box.height)
         .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
-        .onAppear { whatsApp = Favorite.hasWhatsApp }
-        .onChange(of: favorites.current?.id) { removing = nil; copied = nil }   // a swipe away disarms it
+        .task {
+            while !Task.isCancelled {
+                let over = pointer().map(Self.header.contains) ?? false
+                if over != hovering { hovering = over }
+                try? await Task.sleep(for: .milliseconds(80))
+            }
+        }
+        .onAppear { whatsApp = Favorite.hasWhatsApp; favorites.removing = nil }   // Esc may have left one open
+        .onChange(of: favorites.current?.id) { favorites.removing = nil; copied = nil }   // a swipe away cancels
     }
 
     private func header(_ p: Favorite) -> some View {
         VStack(spacing: 0) {
+            // The bin hangs off the name, so showing it moves nothing.
             Text(p.name).font(Theme.font(24, .bold)).frame(height: 36)
+                .accessibilityAction(named: "Delete") { favorites.removing = p.id }   // VoiceOver cannot hover
+                .overlay(alignment: .trailing) {
+                    if hovering {
+                        Button { favorites.removing = p.id } label: {
+                            Color.clear.frame(width: 24, height: 24).overlay { SVGIcon(name: "contacts-trash") }.contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("Delete \(p.name)")
+                        .offset(x: 28)
+                    }
+                }
             HStack(spacing: 4) {
                 Text(p.handle).font(Theme.font(16, .medium)).foregroundStyle(Theme.detail).truncationMode(.middle)
                 Button {
@@ -155,7 +169,29 @@ struct FavoritesView: View {
         .frame(maxWidth: width - 60)
     }
 
+    private func confirm(_ p: Favorite) -> some View {
+        VStack(spacing: 32) {
+            VStack(spacing: 4) {
+                SVGIcon(name: "contacts-trash").frame(width: 24, height: 24)
+                Text("Are you Sure to delete \(p.name)?").font(Theme.font(20, .medium))
+                    .lineLimit(1).truncationMode(.middle).frame(maxWidth: width - 60).frame(height: 30)
+            }
+            avatar(p, size: 160).accessibilityHidden(true)
+            HStack(spacing: 13) {
+                choice("Delete", Color(red: 0xEF / 255, green: 0x17 / 255, blue: 0x1F / 255)) { favorites.remove(p.id) }
+                choice("Cancel", Color(red: 0x22 / 255, green: 0x7B / 255, blue: 1).opacity(0.2)) { favorites.removing = nil }
+            }
+        }
+    }
+
+    private func choice(_ title: String, _ fill: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Pill(height: 32, padding: 16, fill: fill) { Text(title).font(Theme.font(16, .medium)) } }
+            .buttonStyle(.plain)
+    }
+
     private var width: CGFloat { Layout.box.width }
+    /// Where the name and number are: the pointer there shows the bin.
+    static let header = CGRect(x: Layout.box.minX, y: Layout.box.minY + 20, width: Layout.box.width, height: 80)
 
     /// The outer two sink into the card's edges; the rest are left whole.
     private func fade(_ away: Int) -> LinearGradient {
@@ -205,16 +241,35 @@ struct ContactForm: View {
 
     var body: some View {
         FormCard(k: k, canSave: complete, done: done, save: save) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Add a favourite").font(Theme.font(20, .semibold))
-                TextField("Name", text: $name).focused($typing).field()
-                TextField("Phone with +country code, or email", text: $handle).field()
-                ContactPickerButton { name = $0.name; handle = $0.handle; photo = $0.photo }.frame(width: 190, height: 36)
+            VStack(spacing: 0) {
+                VStack(spacing: 16 * k) {
+                    HStack {
+                        Text("Add a favourite").font(Theme.font(20 * k, .semibold))
+                        Spacer()
+                        // The words are drawn here; the unseen AppKit button over them hangs the picker.
+                        Text("Import from Contacts").font(Theme.font(16 * k, .medium)).foregroundStyle(Color(white: 0x8E / 255))
+                            .accessibilityHidden(true)
+                            .overlay(ContactPickerButton { name = $0.name; handle = $0.handle; photo = $0.photo })
+                    }
+                    .frame(height: 30 * k)
+                    .padding(.bottom, 16 * k)
+                    .overlay(alignment: .bottom) { Theme.outline.frame(height: 1) }
+                    input("Name", $name).focused($typing)
+                    input("Phone with +Country Code, Or email", $handle)
+                }
+                Spacer(minLength: 0)
+                Text("press enter to save contacts").font(Theme.font(14 * k)).foregroundStyle(Theme.dim)
             }
             .onSubmit(save)
-            .padding(24)
+            .padding(24 * k)
         }
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { typing = true } }   // once the panel takes keys
+    }
+
+    private func input(_ title: String, _ text: Binding<String>) -> some View {
+        TextField(title, text: text, prompt: Text(title).foregroundStyle(.white))
+            .labelsHidden()
+            .field(size: 16 * k, height: 50 * k, weight: .medium, radius: 16 * k, outline: Color(white: 0x71 / 255))
     }
 
     private var entry: Favorite {
@@ -238,15 +293,10 @@ struct ContactPickerButton: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(pick) }
 
     func makeNSView(context: Context) -> NSButton {
-        // AppKit, because the picker's popover needs a view to hang from; dressed as Settings' outlined button.
-        let button = NSButton(title: "Add from Contacts…", target: context.coordinator, action: #selector(Coordinator.show(_:)))
+        // AppKit, because the picker's popover needs a view to hang from.
+        let button = NSButton(title: "", target: context.coordinator, action: #selector(Coordinator.show(_:)))
         button.isBordered = false
-        button.wantsLayer = true
-        button.layer?.cornerRadius = 8
-        button.layer?.borderWidth = 1
-        button.layer?.borderColor = NSColor(Theme.outline).cgColor
-        button.attributedTitle = NSAttributedString(string: button.title, attributes: [
-            .foregroundColor: NSColor.white, .font: NSFont(name: "Onest", size: 14) ?? .systemFont(ofSize: 14, weight: .medium)])
+        button.setAccessibilityLabel("Import from Contacts")
         return button
     }
 

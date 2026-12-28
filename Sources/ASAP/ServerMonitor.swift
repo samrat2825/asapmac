@@ -137,35 +137,35 @@ struct ServerCard: View {
     @Environment(\.accessibilityReduceMotion) private var still
     private static let visible = 4   // more servers scroll
     static let width = 455.0
-    static func height(_ count: Int) -> CGFloat { CGFloat(87 + 86 * min(max(count, 1), visible)) }
+    static func height(_ count: Int) -> CGFloat { CGFloat(87 + 71 * min(max(count, 1), visible)) }
 
-    private static let grey = Color(white: 0xA3 / 255), faint = Color(white: 0x8E / 255)
+    private static let grey = Color(white: 0x71 / 255), faint = Color(white: 0x8E / 255)
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 12) {
             HStack(spacing: 4) {
                 SVGIcon(name: "servers-server")
-                Text("Servers").font(Theme.font(16, .medium)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
+                Text("Servers").font(Theme.font(12)).foregroundStyle(Self.grey).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button(action: refresh) { refreshIcon.frame(width: 20, height: 20).contentShape(Rectangle()) }
                     .buttonStyle(.plain).disabled(profiles.isEmpty).accessibilityLabel("Refresh servers")
-            }.frame(height: 24)
-            VStack(alignment: .trailing, spacing: 16) {
+            }.frame(height: 20)
+            VStack(alignment: .trailing, spacing: 8) {
                 if profiles.isEmpty {
                     Text("Add a server in Settings → Servers.").font(Theme.font(12)).foregroundStyle(Self.faint)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     HStack(spacing: 8) {
-                        column("CPU", icon: "servers-cpu")
-                        column("Memory", icon: "servers-memory")
-                        column("Disks", icon: "servers-disk")
+                        column("CPU")
+                        column("Memory")
+                        column("Disks")
                     }.frame(height: 20)
                     if profiles.count > Self.visible { ScrollView { rows }.scrollIndicators(.never) } else { rows }
                 }
             }
             .padding(12)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background(Color(white: 0x11 / 255), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(Theme.line, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .foregroundStyle(.white)
@@ -182,11 +182,8 @@ struct ServerCard: View {
         }
     }
 
-    private func column(_ title: String, icon: String) -> some View {
-        HStack(spacing: 4) {
-            SVGIcon(name: icon)
-            Text(title).font(Theme.font(14, .medium)).foregroundStyle(Self.grey)
-        }.frame(width: 80)
+    private func column(_ title: String) -> some View {
+        Text(title).font(Theme.font(14, .medium)).foregroundStyle(Self.faint).frame(width: 80)
     }
 
     private var rows: some View {
@@ -194,7 +191,7 @@ struct ServerCard: View {
             ForEach(profiles) { profile in
                 row(profile, status[profile.id] ?? ServerStatus())
                 if profile.id != profiles.last?.id {
-                    Theme.outline.frame(height: 1).padding(.top, 12).padding(.bottom, 16)
+                    Theme.outline.frame(height: 1).padding(.top, 8).padding(.bottom, 12)
                 }
             }
         }
@@ -204,54 +201,61 @@ struct ServerCard: View {
         let failed = s.error != nil
         let time = s.updated.map { $0.formatted(date: .omitted, time: .shortened) }
         let note = s.refreshing ? "Updating…" : failed ? "Unavailable" + (time.map { " · last \($0)" } ?? "")
-            : time.map { "Last Update \($0)(\(profile.interval)s)" } ?? "Connecting…"
-        return HStack(alignment: .top, spacing: 0) {
+            : time.map { "Updated \($0) (\(profile.interval)s)" } ?? "Connecting…"
+        return HStack(spacing: 0) {
             HStack(alignment: .top, spacing: 4) {
-                Circle().fill(failed ? .orange : s.reading == nil ? Self.faint : Color(red: 0x35 / 255, green: 0xC7 / 255, blue: 0x59 / 255))
+                Circle().fill(failed ? .orange : s.reading == nil ? Self.faint : Color(red: 0x32 / 255, green: 0x8F / 255, blue: 0x6F / 255))
                     .overlay { if !failed && s.reading != nil { Circle().strokeBorder(Color(red: 0xBE / 255, green: 0xE9 / 255, blue: 0xDA / 255)) } }
                     .frame(width: 10, height: 10).padding(3)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(profile.title).font(Theme.font(20, .medium)).lineLimit(1)
+                    Text(profile.title).font(Theme.font(20, .medium)).foregroundStyle(Theme.text).lineLimit(1)
                         .minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: true).frame(height: 16)
-                    Text(note).font(Theme.font(10)).foregroundStyle(Self.faint).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(note).font(Theme.font(12)).foregroundStyle(Self.faint).lineLimit(1).minimumScaleFactor(0.8).frame(height: 18)
                 }
             }
-            .frame(width: 126, alignment: .leading)
+            .frame(width: 143, alignment: .leading)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             if let error = s.error, s.reading == nil {
-                Text(error).font(Theme.font(10)).foregroundStyle(.orange).lineLimit(3).multilineTextAlignment(.center)
-                    .frame(width: 256, height: 38)
+                Text(error).font(Theme.font(12)).foregroundStyle(.orange).lineLimit(2).minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center).frame(width: 256)
             } else {
-                HStack(alignment: .top, spacing: 8) {
-                    ring("CPU", s.reading?.cpu, detail: nil)
-                    ring("Memory", s.reading?.memoryPercent,
-                         detail: s.reading.map { String(format: "%.2f/%.2f GB", $0.memoryUsed / 1e9, $0.memoryTotal / 1e9) })
-                    ring("Disk", s.reading?.diskPercent, detail: s.reading.map { String(format: "%.0fGB", $0.diskTotal / 1e9) })
+                HStack(spacing: 8) {
+                    gauge("CPU", s.reading?.cpu, detail: s.reading?.cores.map { "\($0) Cores" })
+                    gauge("Memory", s.reading?.memoryPercent,
+                          detail: s.reading.map { String(format: "%.2f/%.2f GB", $0.memoryUsed / 1e9, $0.memoryTotal / 1e9) })
+                    gauge("Disk", s.reading?.diskPercent, detail: s.reading.map { String(format: "%.0fGB", $0.diskTotal / 1e9) })
                 }
                 .opacity(failed ? 0.5 : 1)
             }
         }
-        .frame(height: 57, alignment: .top)
+        .frame(height: 50)
         .help(s.error ?? "")
     }
 
-    private func ring(_ name: String, _ percent: Double?, detail: String?) -> some View {
-        VStack(spacing: 4) {
+    /// Figma's half ring, filling left to right over the top.
+    private func gauge(_ name: String, _ percent: Double?, detail: String?) -> some View {
+        let value = min(max((percent ?? 0) / 100, 0), 1)
+        return VStack(spacing: 4) {
             ZStack {
-                Circle().stroke(Color(white: 0x35 / 255), lineWidth: 4)
-                Circle().trim(from: 0, to: min(max((percent ?? 0) / 100, 0), 1))
-                    .stroke(Color(white: 0xF8 / 255), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(still ? nil : .smooth(duration: 0.4), value: percent)
-                Text(percent.map { "\(Int($0.rounded()))" } ?? "–").font(Theme.font(12, .bold)).monospacedDigit()
+                arc(1, Color(white: 0x39 / 255))
+                arc(value, .white).opacity(value > 0 ? 1 : 0)
+                    .animation(still ? nil : .smooth(duration: 0.4), value: value)
+                (Text(percent.map { "\(Int($0.rounded()))" } ?? "–").font(Theme.font(14, .bold))
+                    + Text(percent == nil ? "" : "%").font(Theme.font(12, .bold)).foregroundStyle(Self.grey))
+                    .monospacedDigit().position(x: 25, y: 21)
             }
-            .padding(2).frame(width: 38, height: 38)
-            Text(detail ?? " ").font(Theme.font(10, .medium)).foregroundStyle(Self.faint).lineLimit(1).minimumScaleFactor(0.7).frame(height: 15)
+            .frame(width: 50, height: 28)
+            Text(detail ?? " ").font(Theme.font(12)).foregroundStyle(Self.faint).lineLimit(1).minimumScaleFactor(0.7).frame(height: 18)
         }
         .frame(width: 80)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue(percent.map { "\(Int($0.rounded())) percent" + (detail.map { ", \($0)" } ?? "") } ?? "Not available")
+    }
+
+    private func arc(_ value: Double, _ color: Color) -> some View {
+        Circle().trim(from: 0.5, to: 0.5 + value / 2).stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            .frame(width: 44, height: 44).position(x: 25, y: 25)
     }
 }

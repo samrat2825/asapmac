@@ -14,6 +14,17 @@ final class ServerMonitorTests: XCTestCase {
         XCTAssertEqual(reading.cpu, 25, accuracy: 0.001)
         XCTAssertEqual(reading.memoryPercent, 50)
         XCTAssertEqual(reading.diskPercent, 25)
+        XCTAssertNil(reading.cores)   // no CORES line: the rest still reads
+
+        let counted = try ServerClient.parseSSH("""
+        CPU1 cpu 100 0 20 850 30 0 0 0 0 0
+        CPU2 cpu 120 0 25 925 30 0 0 0 0 0
+        MemTotal: 1024000
+        MemAvailable: 512000
+        CORES 8
+        DISK /dev/sda1 100000 25000 75000 25% /
+        """)
+        XCTAssertEqual(counted.cores, 8)
     }
 
     func testMissingAndInvalidMetricsRejected() {
