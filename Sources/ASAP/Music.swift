@@ -308,24 +308,12 @@ struct MusicView: View {
                 Text(music.problem ?? "Nothing playing").font(.system(size: 13)).lineLimit(2)
                     .frame(width: 242, alignment: .leading)
             }
-            Divider().frame(height: 16).overlay(.white.opacity(0.25))
-            transport("backward.fill", "Previous") { music.step(-1) }
-            transport(music.playing ? "pause.fill" : "play.fill", music.playing ? "Pause" : "Play") { music.playPause() }
-            transport("forward.fill", "Next") { music.step(1) }
         }
         .font(.system(size: 15, weight: .medium))
         .foregroundStyle(.white)
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(.black, in: Capsule())
         .frame(maxWidth: 416)
-    }
-
-    private func transport(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).frame(width: 26, height: 26).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 
     private func card(_ offset: Int) -> some View {
