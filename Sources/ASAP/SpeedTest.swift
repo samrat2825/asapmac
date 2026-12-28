@@ -9,16 +9,13 @@ import SwiftUI
     private(set) var expanded = false
     private(set) var reading = Reading()   // live while testing, the tool's own summary afterwards
     @ObservationIgnored private var process: Process?
-    @ObservationIgnored private var card = SpeedTest.panel(expanded: false)
+    // Always tall enough for the details, so opening them only grows what is drawn.
+    @ObservationIgnored private let card = NotchPanel(size: CGSize(width: size.width, height: size.height + more), drop: 16, fitted: true)
 
     /// Speeds in Mbps, ping in milliseconds, responsiveness in round trips a minute. nil until reported.
     struct Reading: Equatable { var down: Int?, up: Int?, ping: Int?, responsiveness: Int? }
 
     static let size = CGSize(width: 268, height: 107), more = 28.0
-
-    private static func panel(expanded: Bool) -> NotchPanel {
-        NotchPanel(size: CGSize(width: size.width, height: size.height + (expanded ? more : 0)), drop: 16, fitted: true)
-    }
 
     func toggle() {
         if open { close(); return }
@@ -32,15 +29,13 @@ import SwiftUI
         open = false
         stop()
         card.hide()
-        if expanded { expanded = false; card = Self.panel(expanded: false) }
+        expanded = false
     }
 
     func toggleDetails() {
         guard open else { return }
-        expanded.toggle()
-        card.hide()
-        card = Self.panel(expanded: expanded)   // a panel keeps the size it was made with
-        card.show { SpeedView(model: self) }
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(still ? nil : .smooth(duration: 0.26)) { expanded.toggle() }
     }
 
     func contains(_ p: NSPoint) -> Bool { card.contains(p) }
@@ -162,6 +157,7 @@ struct SpeedView: View {
         .foregroundStyle(.white)
         .frame(width: width, height: height)
         .background(.black, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .frame(height: SpeedTest.size.height + SpeedTest.more, alignment: .top)   // the panel's height
     }
 
     @ViewBuilder private func speed(_ n: Int) -> some View {

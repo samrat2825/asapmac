@@ -112,10 +112,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     @objc private func openSettings() {
         if settings == nil {
-            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                             backing: .buffered, defer: false)
             w.title = "ASAP Settings"
-            w.contentView = NSHostingView(rootView: SettingsView(controller: controller, usage: services.usage))
+            // The design's own dark window: no title, the traffic lights on black.
+            w.appearance = NSAppearance(named: .darkAqua)
+            w.backgroundColor = .black
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.titlebarSeparatorStyle = .none
+            w.toolbar = NSToolbar()   // gives the title bar its 52 points
+            w.toolbarStyle = .unified
+            w.contentView = NSHostingView(rootView: SettingsView(controller: controller, usage: services.usage, feedback: services.feedback))
             w.isReleasedWhenClosed = false
+            w.setContentSize(NSSize(width: 1078, height: 724))
+            w.contentMinSize = NSSize(width: 860, height: 520)
             w.center()
             settings = w
         }

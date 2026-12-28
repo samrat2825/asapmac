@@ -7,7 +7,11 @@ import SwiftUI
     var clicked: ActionSpec?              // its tile answers for a moment
     var levels: [Dial: Double] = [:]
     var stroke: [CGPoint] = []
+    var ending: StrokeEnd?      // the line just drawn, on its way out
     var message: String?
+    var messageFrom = 0.0       // how far to the side the message slides in from
+    var stretch = 0.0           // how far the shelf is pulled past its end
+    var away = false            // the pad is off screen, ready to arrive again
     var locked = false
     var page = 0
     var pages = 1
@@ -17,7 +21,7 @@ import SwiftUI
     var timerMenu = false
     var timerChoice: TimerChoice?     // under the finger
     var minutes = 30                  // the list's own length
-    var game: Runner?         // the pad is showing Bolt Run
+    var game: Runner?         // the pad is showing ASAP Run
     var screen: PadScreen?    // or another feature has its place
     var shelfScroll = 0.0     // how far the shelf is scrolled, in `Layout.size` points
     var shown = false         // the pad is on screen, so the mascot may move
@@ -40,12 +44,15 @@ import SwiftUI
     @ObservationIgnored var editCard: (PaymentCard?) -> Void = { _ in }   // nil adds one
 }
 
+struct StrokeEnd: Equatable { let id = UUID(); let points: [CGPoint]; let matched: Bool }
+
 enum PadScreen: Equatable { case breathing(since: Date), contacts, cards, cardForm(PaymentCard?), contactForm, notes, notesForm, tasks, taskForm, chat }
 
 /// The pad as drawn in Figma, at `Layout.size`: the shelf of features above the outlined trackpad area.
 struct PadView: View {
     var state: PadState
     @AppStorage("mascot") private var mascot = Mascot.asap
+    @Environment(\.accessibilityReduceMotion) private var still
     private static let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
     var body: some View {
@@ -61,20 +68,19 @@ struct PadView: View {
                     ScreenWindow(state: state, accessory: { EmptyView() }) { BreathingView(since: since) }
                 case .contacts:
                     ScreenWindow(state: state, accessory: {
-                        Button { state.addFavorite() } label: { Pill { Text("Add Favorites").font(.system(size: 13, weight: .bold)) } }.buttonStyle(.plain)
+                        PillButton(title: "Add Favorites", fill: .black) { state.addFavorite() }
                     }) { FavoritesView(reached: { state.reached() }) }
                 case .tasks:
-                    ScreenWindow(state: state, accessory: {
-                        Button { state.addEntry() } label: { Pill { Text("Add Tasks").font(.system(size: 13, weight: .bold)) } }.buttonStyle(.plain)
+                    ScreenWindow(state: state, gap: 12, accessory: {
+                        PillButton(title: "Add Tasks", fill: .black) { state.addEntry() }
                     }) { TasksView() }
                 case .notes:
-                    // Esc is left to the slide show, so the exit does not offer it.
-                    ScreenWindow(state: state, exit: "Close", accessory: {
-                        Button { state.addEntry() } label: { Pill { Text("Add Notes").font(.system(size: 13, weight: .bold)) } }.buttonStyle(.plain)
+                    ScreenWindow(state: state, gap: 12, accessory: {
+                        PillButton(title: "Add Notes", fill: .black) { state.addEntry() }
                     }) { NotesView() }
                 case .cards:
                     ScreenWindow(state: state, accessory: {
-                        Button { state.editCard(nil) } label: { Pill { Text("Add Cards").font(.system(size: 13, weight: .bold)) } }.buttonStyle(.plain)
+                        PillButton(title: "Add Cards", fill: .black) { state.editCard(nil) }
                     }) { CardsView { state.editCard($0) } }
                 case .cardForm, .contactForm, .taskForm, .notesForm, .chat:
                     EmptyView()   // drawn by the window, unscaled
@@ -82,7 +88,10 @@ struct PadView: View {
             } else {
             Self.shape.fill(Color.black.opacity(Store.shared.config.opacity))   // readable on light and dark screens
                 // The outline is the lock state: dashed while the key holds the pad up, solid and lighter once locked.
-                .overlay(Self.shape.strokeBorder(Color(white: state.locked ? 0.58 : 0.4), style: StrokeStyle(lineWidth: 1.5, dash: state.locked ? [] : [6, 5])))
+                .overlay(Self.shape.strokeBorder(Color(white: 0.4), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
+                // Locking draws the solid line round over the dashes.
+                .overlay(Self.shape.inset(by: 0.75).trim(from: 0, to: state.locked ? 1 : 0).stroke(Color(white: 0.58), lineWidth: 1.5)
+                    .animation(still ? nil : .easeInOut(duration: 0.25), value: state.locked))
                 .accessibilityElement()
                 .accessibilityLabel(state.locked ? "Trackpad, locked" : "Trackpad, unlocked")
                 .frame(width: box.width, height: box.height)
@@ -91,27 +100,41 @@ struct PadView: View {
             MascotView(mascot: mascot, moving: state.shown, pointer: state.pointer).offset(y: -Mascot.size.height)   // its feet on the shelf
             // The shelf is a window onto a longer row: what runs past its ends is cut off.
             ZStack(alignment: .topLeading) { tiles(shelf: true) }
+                .offset(x: state.stretch)
                 .frame(width: size.width, height: 89, alignment: .topLeading)
                 .clipped()
             tiles(shelf: false)
-            Path { path in
-                let pts = state.stroke.map { CGPoint(x: $0.x * size.width, y: (1 - $0.y) * size.height) }
-                if let first = pts.first { path.move(to: first); pts.dropFirst().forEach { path.addLine(to: $0) } }
+            FingerGlow(state: state)
+            StrokeLine(points: state.stroke).stroke(Color.yellow, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            if let end = state.ending { StrokeEndView(end: end).id(end.id) }
+            ZStack {
+                if let m = state.message {
+                    Text(m).font(.title2.bold()).foregroundStyle(.white).id(m)
+                        .transition(.asymmetric(insertion: .offset(x: state.messageFrom, y: state.messageFrom == 0 ? 8 : 0).combined(with: .opacity), removal: .opacity))
+                }
             }
-            .stroke(Color.yellow, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
-            if let m = state.message {
-                Text(m).font(.title2.bold()).foregroundStyle(.white).position(x: size.width / 2, y: 341)
-            }
+            .animation(still ? nil : .smooth(duration: 0.22), value: state.message)
+            .frame(width: size.width, height: 40)
+            .position(x: size.width / 2, y: 341)
+            .allowsHitTesting(false)
             if state.pages > 1 { dots(state.pages, state.page) { state.turn($0) }.position(x: size.width / 2, y: 206) }
-            if state.timerMenu { TimerList(state: state).offset(x: -135) }
+            ZStack(alignment: .topLeading) {
+                if state.timerMenu {
+                    TimerList(state: state).transition(.asymmetric(insertion: .scale(scale: 0.6, anchor: .topTrailing).combined(with: .opacity), removal: .identity))
+                }
+            }
+            .animation(still ? nil : .spring(duration: 0.25, bounce: 0.2), value: state.timerMenu)
+            .offset(x: -135)
             }
         }
         .frame(width: size.width, height: size.height)
     }
 
     private func tiles(shelf: Bool) -> some View {
-        ForEach(Array(state.zones.enumerated()).filter { ($0.element.frame.minY < Layout.box.minY) == shelf }, id: \.offset) { i, z in
-            ZoneView(zone: z, active: state.activeZone == i, levels: state.levels, shelf: shelf, clicked: !shelf && state.clicked.map { z.kind == .button($0) } == true)
+        // Told apart by what they do, not by place: scrolling drops tiles off the ends and the rest must stay themselves.
+        ForEach(Array(state.zones.enumerated()).filter { ($0.element.frame.minY < Layout.box.minY) == shelf }, id: \.element.id) { i, z in
+            let here = !state.away || still
+            ZoneView(zone: z, active: state.activeZone == i, levels: state.levels, shelf: shelf, clicked: state.clicked.map { z.kind == .button($0) } == true)
                 .frame(width: z.frame.width, height: z.frame.height)
                 .opacity(shelf && state.timerMenu && z.kind != .button(.timer) ? 0.5 : 1)
                 .contentShape(Rectangle())
@@ -124,6 +147,9 @@ struct PadView: View {
                         if case .button(let a) = z.kind, CGRect(origin: .zero, size: z.frame.size).contains(v.location),
                            (0...Layout.size.width).contains(z.frame.minX + v.location.x) { state.press(a) }
                     })
+                // The shelf's tiles arrive one just after another.
+                .offset(y: shelf && !here ? 12 : 0)
+                .animation(here && !still ? .smooth(duration: 0.22).delay(Double(max(i - 2, 0)) * 0.02) : nil, value: here)
                 .position(x: z.frame.midX, y: z.frame.midY)
         }
     }
@@ -138,24 +164,78 @@ struct PadView: View {
     }
 }
 
+/// A soft light under the finger. Its own view, so a moving finger redraws nothing else.
+private struct FingerGlow: View {
+    var state: PadState
+    @State private var at = CGPoint.zero
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        Circle()
+            .fill(RadialGradient(colors: [.white.opacity(0.35), .white.opacity(0.1), .clear], center: .center, startRadius: 0, endRadius: 40))
+            .frame(width: 80, height: 80)
+            .opacity(state.finger == nil || state.timerMenu ? 0 : 1)   // with the list open, the trackpad is the list
+            .animation(still ? nil : .easeOut(duration: 0.2), value: state.finger == nil)
+            .position(at)   // outside the animation: it keeps up with the finger
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onChange(of: state.finger, initial: true) {
+                if let p = state.finger { at = CGPoint(x: p.x * Layout.size.width, y: (1 - p.y) * Layout.size.height) }
+            }
+    }
+}
+
+/// A finger's path, from trackpad coordinates.
+private struct StrokeLine: Shape {
+    let points: [CGPoint]
+    func path(in _: CGRect) -> Path {
+        var path = Path()
+        let pts = points.map { CGPoint(x: $0.x * Layout.size.width, y: (1 - $0.y) * Layout.size.height) }
+        if let first = pts.first { path.move(to: first); pts.dropFirst().forEach { path.addLine(to: $0) } }
+        return path
+    }
+}
+
+/// A recognised line swells and fades; one that means nothing turns red and shakes.
+private struct StrokeEndView: View {
+    let end: StrokeEnd
+    @State private var gone = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        StrokeLine(points: end.points)
+            .stroke(end.matched ? Color.yellow : .red, style: StrokeStyle(lineWidth: end.matched && gone && !still ? 12 : 4, lineCap: .round, lineJoin: .round))
+            .brightness(end.matched && gone ? 0.4 : 0)
+            .modifier(Shake(t: gone && !end.matched && !still ? 1 : 0))
+            .opacity(gone ? 0 : 1)
+            .allowsHitTesting(false)
+            .onAppear { withAnimation(.easeIn(duration: 0.35)) { gone = true } }
+    }
+}
+
+private struct Shake: GeometryEffect {
+    var t: Double
+    var animatableData: Double { get { t } set { t = newValue } }
+    func effectValue(size: CGSize) -> ProjectionTransform { ProjectionTransform(CGAffineTransform(translationX: sin(t * .pi * 6) * 10, y: 0)) }
+}
+
 /// A feature takes the pad's place: its window where the pad was, its exit above it.
 private struct ScreenWindow<Accessory: View, Content: View>: View {
     var state: PadState
-    var exit = "Esc to exit"
+    var gap: CGFloat = 8   // between the pills and the window
     @ViewBuilder var accessory: () -> Accessory
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        let box = Layout.box, height: CGFloat = state.game == nil ? 26 : 32   // room for the game's larger text
+        let box = Layout.box
         ZStack(alignment: .topLeading) {
             HStack {
-                Button { state.closeScreen() } label: { Pill(height: height) { Text(exit).font(.system(size: state.game == nil ? 13 : Runner.text)) }.opacity(0.5) }
-                    .buttonStyle(.plain).accessibilityLabel("Close")
+                PillButton { state.closeScreen() }
                 Spacer()
                 accessory()
             }
-            .frame(width: 520, height: height)
-            .offset(x: (box.width - 520) / 2, y: box.minY - 34)
+            .frame(width: 520, height: 32)
+            .offset(x: (box.width - 520) / 2, y: box.minY - 32 - gap)
             content()
                 .frame(width: box.width, height: box.height)
                 .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
@@ -165,10 +245,57 @@ private struct ScreenWindow<Accessory: View, Content: View>: View {
     }
 }
 
-private struct Pill<Content: View>: View {
+struct Pill<Content: View>: View {
     var height: CGFloat = 26
+    var padding: CGFloat = 10
+    var fill = Color.black
     @ViewBuilder var content: () -> Content
-    var body: some View { content().foregroundStyle(.white).padding(.horizontal, 10).frame(height: height).background(.black, in: Capsule()) }
+    var body: some View { content().foregroundStyle(.white).padding(.horizontal, padding).frame(height: height).background(fill, in: Capsule()) }
+}
+
+/// The pill buttons above a feature. As made, it is the see-through "Esc to exit" of the top left.
+struct PillButton: View {
+    var title = "Esc to exit"
+    var k: CGFloat = 1
+    var color = Color.white
+    var fill = Color.black.opacity(0.5)   // only the fill is see-through
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Pill(height: 32 * k, padding: 12 * k, fill: fill) { Text(title).font(Theme.font(14 * k, .medium)).foregroundStyle(color) }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The back of the pad with something to fill in: "Esc to exit" and Save above a black card.
+struct FormCard<Content: View>: View {
+    var k: CGFloat = 1   // the pills and the card's corners follow the pad; the fields do not
+    var saveTitle = "Save"
+    var canSave = true
+    let done: () -> Void
+    let save: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 8 * k) {
+            HStack {
+                PillButton(k: k, action: done).keyboardShortcut(.cancelAction)
+                Spacer()
+                PillButton(title: saveTitle, k: k, fill: .black, action: save)
+                    .keyboardShortcut(.defaultAction).disabled(!canSave)
+            }
+            .frame(width: 520 * k, height: 32 * k)
+            content()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(.black)
+                .clipShape(RoundedRectangle(cornerRadius: 40 * k, style: .continuous))
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .onExitCommand(perform: done)
+    }
 }
 
 private struct ScorePill: View {
@@ -189,6 +316,8 @@ private struct ScorePill: View {
 /// The lengths to pick from, beside the Timer button.
 struct TimerList: View {
     var state: PadState
+    @Namespace private var glide
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         VStack(spacing: 9) {
@@ -203,12 +332,19 @@ struct TimerList: View {
         .font(.system(size: 16))
         .foregroundStyle(.white)
         .frame(width: 123)
+        .animation(still ? nil : .snappy(duration: 0.16), value: state.timerChoice)
+    }
+
+    /// The one highlight, which moves to whatever is under the finger.
+    @ViewBuilder private func highlight(_ on: Bool, radius: CGFloat) -> some View {
+        if on { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.accentColor.opacity(0.8)).matchedGeometryEffect(id: "lit", in: glide) }
     }
 
     private func row(_ choice: TimerChoice, @ViewBuilder label: () -> some View) -> some View {
         Button { state.pick(choice) } label: {
             label().frame(width: 123, height: 32)
-                .background(state.timerChoice == choice ? Color.accentColor.opacity(0.8) : Color.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(highlight(state.timerChoice == choice, radius: 16))
+                .background(Color.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(.plain)
@@ -219,12 +355,12 @@ struct TimerList: View {
         let lit = state.timerChoice == choice && !(choice == .start(state.minutes) && Layout.presets.contains(state.minutes))
         return Button { state.pick(choice) } label: {
             label().frame(maxWidth: .infinity).frame(height: 32)
-                .background(lit ? Color.accentColor.opacity(0.8) : Color.white.opacity(0.15))
+                .background(highlight(lit, radius: choice == .less || choice == .more ? 12 : 4))
+                .background(Color.white.opacity(0.15), in: RoundedRectangle(cornerRadius: choice == .less || choice == .more ? 12 : 4))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .frame(width: choice == .less || choice == .more ? 30 : 63)
-        .clipShape(RoundedRectangle(cornerRadius: choice == .less || choice == .more ? 12 : 4))
         .accessibilityLabel(name)
     }
 }
@@ -236,6 +372,7 @@ struct ZoneView: View {
     var shelf = false
     var clicked = false
     @Environment(\.accessibilityReduceMotion) private var still
+    @State private var bumps = 0   // times a slider has run into an end
     // Figma rounds the upper row's tiles more than those inside the pad.
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: shelf ? 28 : 16, style: .continuous) }
     private static let blue = Color(red: 0.133, green: 0.482, blue: 1)
@@ -243,15 +380,22 @@ struct ZoneView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             shape.fill(clicked ? Color.accentColor.opacity(0.9) : active ? Color.accentColor.opacity(0.45) : Color.white.opacity(shelf ? 0 : 0.15))
+                .animation(still ? nil : .easeOut(duration: 0.12), value: active)
             if case .slider(let s) = zone.kind {
                 let level = levels[s] ?? 0
-                Self.blue.opacity(0.5).frame(height: zone.frame.height * level).clipShape(shape)
+                Self.blue.opacity(active ? 0.8 : 0.5).frame(height: zone.frame.height * level).clipShape(shape)
+                    .animation(still ? nil : .easeOut(duration: 0.12), value: active)
                     .animation(still ? nil : .linear(duration: 0.08), value: level)   // evens out the touch frames
                 VStack(spacing: 6) {
-                    Image(systemName: zone.symbol).font(.system(size: 26)).frame(width: 32, height: 32)
-                    Text("\(Int(level * 100))%").font(.system(size: 16))
+                    Image(systemName: Self.symbol(s, level)).font(.system(size: 26)).frame(width: 32, height: 32)
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: bumps)
+                    Text("\(Int(level * 100))%").font(.system(size: 16)).monospacedDigit()
+                        .contentTransition(.numericText(value: level))
                 }
+                .animation(still ? nil : .easeOut(duration: 0.12), value: Int(level * 100))
                 .frame(maxHeight: .infinity)
+                .onChange(of: level <= 0 || level >= 1) { _, ended in if ended && !still { bumps += 1 } }
             } else if case .button(let a) = zone.kind {
                 VStack(spacing: 4) {
                     if let icon = a.appIcon { Image(nsImage: icon).resizable().frame(width: 44, height: 44) }
@@ -269,18 +413,27 @@ struct ZoneView: View {
         .background(shelf ? Color.black.opacity(Store.shared.config.opacity) : .clear, in: shape)
         .foregroundStyle(.white)
         .scaleEffect(clicked && !still ? 0.96 : 1)
-        .animation(still ? nil : .smooth(duration: clicked ? 0.09 : 0.16), value: clicked)
+        .animation(still ? nil : clicked ? .smooth(duration: 0.09) : .spring(duration: 0.26, bounce: 0.45), value: clicked)
+    }
+
+    private static func symbol(_ dial: Dial, _ level: Double) -> String {
+        if dial == .brightness { return level < 0.5 ? "sun.min" : "sun.max" }
+        return level <= 0 ? "speaker.slash" : level < 0.34 ? "speaker.wave.1" : level < 0.67 ? "speaker.wave.2" : "speaker.wave.3"
     }
 }
 
 /// The window's content: the pad at the user's size, with room on both sides so the timer's list can hang off the left.
 private struct PadWindowView: View {
     var state: PadState
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let s = state.scale, width = (Layout.size.width + 2 * Overlay.margin) * s, height = (Layout.size.height + Overlay.headroom) * s
+        let here = !state.away || still
         ZStack(alignment: .bottom) {
             PadView(state: state)
+                .scaleEffect(here ? 1 : 0.96, anchor: .bottom)   // from the bottom: the window has no room below
+                .animation(here && !still ? .spring(duration: 0.28, bounce: 0.2) : nil, value: here)
                 .padding(.horizontal, Overlay.margin)
                 .padding(.top, Overlay.headroom)
                 .scaleEffect(s)
@@ -292,7 +445,7 @@ private struct PadWindowView: View {
             } else if state.screen == .notesForm {
                 NotesView(k: s, adding: true) { state.closeForm() }
             } else if state.formUp {
-                back.frame(width: max(Layout.box.width * s, 440), height: max(Layout.box.height * s, 300))
+                back.frame(width: max(Layout.box.width * s, 440), height: max(Layout.box.height * s, 260) + 40 * s)   // 40: the pills above
             }
         }
         .frame(width: width, height: height)
@@ -301,8 +454,8 @@ private struct PadWindowView: View {
 
     @ViewBuilder private var back: some View {
         switch state.screen {
-        case .cardForm(let card): CardForm(editing: card) { state.closeForm() }
-        case .contactForm: ContactForm { state.closeForm() }
+        case .cardForm(let card): CardForm(editing: card, k: state.scale) { state.closeForm() }
+        case .contactForm: ContactForm(k: state.scale) { state.closeForm() }
         default: EmptyView()
         }
     }
@@ -328,6 +481,7 @@ final class Overlay {
 
     init(state: PadState) {
         self.state = state
+        state.away = true
         panel = PadWindow(contentRect: NSRect(origin: .zero, size: Layout.size),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .screenSaver
@@ -392,7 +546,9 @@ final class Overlay {
         }
         panel.presentMacPadPanel()
         if !state.shown { state.shown = true }
+        // A turn later, so the pad is drawn small once before it grows.
+        if state.away { DispatchQueue.main.async { [panel, state] in if panel.isVisible { state.away = false } } }
     }
 
-    func hide() { panel.orderOut(nil); state.shown = false }
+    func hide() { panel.orderOut(nil); state.shown = false; state.away = true }
 }

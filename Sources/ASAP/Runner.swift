@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Bolt Run: the mascot jumps stacks of keyboard keys that keep coming faster. The field is 100 units wide.
+/// ASAP Run: the mascot jumps stacks of keyboard keys that keep coming faster. The field is 100 units wide.
 struct Runner {
     /// A stack of `keys` keycaps. `height` is how high the runner's feet must be to clear it.
     struct Obstacle {
@@ -157,6 +157,6 @@ struct RunnerView: View {
 
     var body: some View {
         Canvas { context, size in Self.draw(game, in: context, size: size) }
-        .accessibilityLabel("Bolt Run, score \(game.score)")
+        .accessibilityLabel("ASAP Run, score \(game.score)")
     }
 }

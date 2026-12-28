@@ -10,9 +10,12 @@ final class NotchPanel {
     private let drop: CGFloat     // below the menu bar
 
     private let design: CGSize    // what the content is laid out at, then zoomed
+    private let grows: Bool       // out of the notch, as the timer does
+    private let arrival = Arrival()
 
-    init(size: CGSize, drop: CGFloat = 8, fitted: Bool = false) {
+    init(size: CGSize, drop: CGFloat = 8, fitted: Bool = false, grows: Bool = true) {
         design = size
+        self.grows = grows
         self.drop = drop
         self.fitted = fitted
     }
@@ -38,15 +41,34 @@ final class NotchPanel {
             p.isOpaque = false
             p.backgroundColor = .clear
             p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            p.contentView = FirstClickHostingView(rootView: content().frame(width: design.width, height: design.height)
+            p.contentView = FirstClickHostingView(rootView: Grow(arrival: arrival, content: content().frame(width: design.width, height: design.height))
                 .scaleEffect(zoom).frame(width: size.width, height: size.height))
+            arrival.done = false
             panel = p
         }
         if let f = NSScreen.main?.visibleFrame { panel?.setFrameOrigin(NSPoint(x: f.midX - size.width / 2, y: f.maxY - size.height - drop)) }
+        let entering = !visible
         panel?.presentMacPadPanel()
+        guard entering else { return }
+        if !grows || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { arrival.done = true; return }
+        // A turn later, so the closed shape is on screen first.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, visible else { return }
+            withAnimation(.spring(duration: 0.36, bounce: 0.08)) { self.arrival.done = true }
+        }
     }
 
-    func hide() { panel?.orderOut(nil) }
+    func hide() { panel?.orderOut(nil); arrival.done = false }
+}
+
+@Observable private final class Arrival { var done = false }
+
+private struct Grow<Content: View>: View {
+    var arrival: Arrival
+    let content: Content
+    var body: some View {
+        content.scaleEffect(x: arrival.done ? 1 : 0.45, y: arrival.done ? 1 : 0.2, anchor: .top).opacity(arrival.done ? 1 : 0)
+    }
 }
 
 /// The panel never becomes key, so the first click has to count.

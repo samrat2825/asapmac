@@ -28,7 +28,7 @@ Quit any other copy of ASAP before opening a new build: two copies would both li
 |---|---|
 | `Sources/ASAP/Controller.swift` | The hold key, trackpad input and what opens when |
 | `Sources/ASAP/Overlay.swift`, `Layout.swift` | The pad's views and its zones |
-| `Sources/ASAP/Runner.swift` | Bolt Run |
+| `Sources/ASAP/Runner.swift` | ASAP Run |
 | `Sources/ASAP/Mascot.swift`, `MascotArt.swift` | The pets on the shelf and the ASAP mascot |
 | `scripts/icon.sh` | Renders `docs/icon.svg` into `Assets/AppIcon.icns` |
 | `scripts/mockups.sh` | Renders the README pictures from the app's views (needs ffmpeg) |

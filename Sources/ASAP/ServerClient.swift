@@ -23,7 +23,7 @@ enum ServerClient {
         var args = ["-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
                     "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5",
                     "-o", "ServerAliveCountMax=1", "-o", "ClearAllForwardings=yes",
-                    "-o", "ForwardAgent=no", "-o", "PermitLocalCommand=no"]
+                    "-o", "ForwardAgent=no", "-o", "PermitLocalCommand=no", "-o", "LogLevel=ERROR"]
         if p.port != 0 { args += ["-p", String(p.port)] }
         return args + ["--", p.destination, script]
     }
@@ -48,6 +48,12 @@ enum ServerClient {
             if let process, process.isRunning { process.terminate() }
         }
 
+        var wasStopped: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+
         func finish() {
             lock.lock()
             process = nil
@@ -63,11 +69,12 @@ enum ServerClient {
                 DispatchQueue.global(qos: .utility).async {
                     let process = Process()
                     let pipe = Pipe()
+                    let errors = Pipe()
                     process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
                     process.arguments = arguments
                     process.standardInput = FileHandle.nullDevice
                     process.standardOutput = pipe
-                    process.standardError = FileHandle.nullDevice
+                    process.standardError = errors
                     do { try run.launch(process) } catch {
                         continuation.resume(throwing: error); return
                     }
@@ -84,7 +91,10 @@ enum ServerClient {
                     deadline.cancel()
                     run.finish()
                     guard process.terminationStatus == 0, data.count <= 65536 else {
-                        continuation.resume(throwing: ServerError.message("SSH failed or timed out. Confirm key-based access and the host key in Terminal first."))
+                        // Not after a timeout: a proxy child may still hold the pipe open.
+                        let failure = run.wasStopped ? .timedOut
+                            : SSHFailure(stderr: String(decoding: errors.fileHandleForReading.availableData, as: UTF8.self))
+                        continuation.resume(throwing: ServerError.ssh(failure))
                         return
                     }
                     continuation.resume(returning: String(decoding: data, as: UTF8.self))

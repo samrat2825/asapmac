@@ -29,6 +29,11 @@ final class Services: NSObject {
         if form != nil { menu.addItem(withTitle: "Send Feedback…", action: #selector(sendFeedback), keyEquivalent: "").target = self }
     }
 
+    /// For the Settings sidebar; nil when no form is set.
+    var feedback: (() -> Void)? {
+        form.map { url in { _ = NSWorkspace.shared.open(url) } }
+    }
+
     private static let what = "Sends which ASAP features you open, whether the permission is granted, the app and macOS versions, your Mac model, "
         + "screen size, language, region and time zone, and how often ASAP is used, under a random ID. Never keys, cards, contacts, files or app names."
 

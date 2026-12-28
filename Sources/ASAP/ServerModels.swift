@@ -18,16 +18,42 @@ struct ServerProfile: Codable, Identifiable, Equatable {
     var mount = "/"
     var interval = 15
 
-    var title: String { name.isEmpty ? (source == .ssh ? destination : instance) : name }
+    var title: String {
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? (source == .ssh ? address : instance) : typed
+    }
+
+    // The form shows `destination` as two fields; only `destination` is stored.
+    var address: String {
+        get { destination.lastIndex(of: "@").map { String(destination[destination.index(after: $0)...]) } ?? destination }
+        set { destination = newValue.contains("@") || user.isEmpty ? newValue : user + "@" + newValue }
+    }
+    var user: String {
+        get { destination.lastIndex(of: "@").map { String(destination[..<$0]) } ?? "" }
+        set { destination = newValue.isEmpty ? address : newValue + "@" + address }
+    }
+
+    /// What to run once in Terminal to accept the host key and check the login.
+    var terminalCommand: String { "ssh " + (port == 0 ? "" : "-p \(port) ") + "'\(destination)'" }
+
+    /// An ~/.ssh/config entry, for servers that need a key file.
+    var configEntry: String {
+        """
+        Host my-server
+          HostName \(address.isEmpty ? "SERVER_ADDRESS" : address)
+          User \(user.isEmpty ? "ubuntu" : user)
+          IdentityFile ~/.ssh/YOUR_KEY.pem
+        """ + (port == 0 ? "" : "\n  Port \(port)")
+    }
 
     func validate(token: String = "") throws {
-        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ServerError.message("Enter a server name.") }
         guard [5, 15, 30, 60].contains(interval) else { throw ServerError.message("Choose a refresh interval.") }
         switch source {
         case .ssh:
+            guard !address.isEmpty else { throw ServerError.message("Enter the server address.") }
             guard destination.range(of: #"^[A-Za-z0-9_\[][A-Za-z0-9_.:@%\[\]-]*$"#, options: .regularExpression) != nil,
-                  !destination.contains("\n"), port >= 0, port <= 65535 else {
-                throw ServerError.message("Enter an SSH alias or user@host and a valid port (0 uses SSH config).")
+                  !destination.contains("\n"), !destination.hasSuffix("@"), port >= 0, port <= 65535 else {
+                throw ServerError.message("Check the address, username and port. Spaces and other symbols aren't allowed.")
             }
         case .prometheus:
             guard let target = URLComponents(string: endpoint),
@@ -49,7 +75,54 @@ struct ServerProfile: Codable, Identifiable, Equatable {
 
 enum ServerError: LocalizedError {
     case message(String)
-    var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
+    case ssh(SSHFailure)
+    var errorDescription: String? {
+        switch self {
+        case .message(let text): return text
+        case .ssh(let failure): return failure.title   // short: it also has to fit the notch card
+        }
+    }
+}
+
+/// Why `ssh` gave up, worked out from what it printed.
+enum SSHFailure: Equatable {
+    case changedKey, unknownKey, denied, unresolved, refused, timedOut
+    case other(String)
+
+    init(stderr: String) {
+        // Changed is checked first: it also ends in "Host key verification failed".
+        if stderr.contains("REMOTE HOST IDENTIFICATION HAS CHANGED") { self = .changedKey }
+        else if stderr.contains("Host key verification failed") { self = .unknownKey }
+        else if stderr.contains("Permission denied") { self = .denied }
+        else if stderr.contains("Could not resolve hostname") { self = .unresolved }
+        else if stderr.contains("Connection refused") { self = .refused }
+        else if stderr.contains("timed out") { self = .timedOut }
+        else { self = .other(stderr.split(whereSeparator: \.isNewline).last.map(String.init) ?? "") }
+    }
+
+    var title: String {
+        switch self {
+        case .changedKey: "Server identity has changed"
+        case .unknownKey: "Server not trusted yet"
+        case .denied: "Login refused"
+        case .unresolved: "Address not found"
+        case .refused: "Connection refused"
+        case .timedOut: "Server didn't respond"
+        case .other: "SSH failed"
+        }
+    }
+
+    var fix: String {
+        switch self {
+        case .changedKey: "The server's host key differs from the one your Mac saved. This is expected if you rebuilt the server; otherwise someone could be intercepting the connection. Once you're sure, remove the old key with ssh-keygen -R followed by the address, then connect again in Terminal."
+        case .unknownKey: "Run this command once in Terminal, type yes when asked, then test again."
+        case .denied: "Check the username (often ubuntu, ec2-user or root). Passwords don't work here, only SSH keys. If you have a .pem key file, move it to ~/.ssh, run chmod 400 on it, add the entry below to ~/.ssh/config, then use my-server as the address and clear the username and port."
+        case .unresolved: "Check the address for typos. If it's an alias, it must be listed in ~/.ssh/config."
+        case .refused: "The server answered but nothing is listening for SSH. Check the port and that SSH is running."
+        case .timedOut: "Check the address, that the server is on, and that its firewall or cloud security group allows SSH from your network."
+        case .other(let line): line.isEmpty ? "Try the command below in Terminal to see what happens." : line
+        }
+    }
 }
 
 struct ServerReading: Equatable {

@@ -4,9 +4,9 @@ Hold a key, and your Mac's trackpad becomes a control pad. Let go, and it's a tr
 
 While the key is held (Right ⌘ by default; change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn), a translucent pad appears on screen mirroring your trackpad:
 
-- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, Bolt Run, Presenter Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits, My Tasks, Server Monitor, Color Picker and AI Chat, followed by your own [widgets](#widgets). The shelf takes the top fifth of the trackpad. The ASAP mascot lives on it; pick a pixel-art cat, dog, fox, rabbit, panda, frog, duck, penguin or none instead, under Settings → General → Mascot. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw (ASAP leans in), three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
+- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, ASAP Run, Presenter Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits, My Tasks, Server Monitor, Color Picker and AI Chat, followed by your own [widgets](#widgets). The shelf takes the top fifth of the trackpad. The ASAP mascot lives on it; pick a pixel-art cat, dog, fox, rabbit, panda, frog, duck, penguin or none instead, under Settings → General → Mascot. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw (ASAP leans in), three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
 
-A feature that takes the pad's place (Bolt Run, Breathing, Presenter Notes, Cards, Favorites, My Tasks) is on the back of it: the pad flips over, and flips back when you close it.
+A feature that takes the pad's place (ASAP Run, Breathing, Presenter Notes, Cards, Favorites, My Tasks) is on the back of it: the pad flips over, and flips back when you close it.
 - **Left edge**: brightness slider. Slide a finger up or down.
 - **Right edge**: volume slider.
 - **Button row** (inside the pad): Previous, Play / Pause, Next and Draw; the first three go to Spotify whenever it is running, otherwise to whatever is playing.
@@ -71,7 +71,7 @@ The tile appears only on Macs with Apple silicon, macOS 26 or later and Apple In
 
 Click **Cards** on the shelf, then **Add Cards**: the pad flips over, the details go on the left and the card is drawn on the right. **Esc** flips back. Visa, Mastercard, RuPay and American Express are told from the number; type, bank and network are menus; the colour follows the bank (an approximation, not the bank's card art) unless you pick your own. CVV is optional.
 
-On the pad, swipe two fingers up, down or sideways while holding the key (or press the arrow keys, or click a card behind) to go through the stack. **Space** asks for Touch ID or your password and then shows the number, with buttons to copy it. **Esc** closes. Cards are kept in your Mac's Keychain and are never sent anywhere. Don't count on the hiding from screen shares: newer capture APIs can ignore it.
+On the pad, swipe two fingers up, down or sideways while holding the key (or press the arrow keys, or click a card behind) to go through the stack. **Space** asks for Touch ID or your password and then shows the number, with buttons to copy it. **Esc** closes. Opening Cards the first time asks for Touch ID or your password. Cards are encrypted with a Secure Enclave key, so they can't be copied to another Mac, and are never sent anywhere (Macs without a Secure Enclave keep them in the Keychain). Don't count on the hiding from screen shares: newer capture APIs can ignore it.
 
 ## Favorites
 
@@ -112,9 +112,9 @@ All four are optional, but it needs a `value` or `points`. Without a `value`, th
 
 ## Server Monitor
 
-Scroll the shelf to **Server Monitor**. In **Settings → Servers**, add a named server. Choose SSH or Prometheus API, test the connection, and save it. If you have multiple profiles, use the card's arrows to switch between them. The card refreshes every 5, 15, 30 or 60 seconds while visible. Failed refreshes preserve the last reading with an unavailable warning.
+Scroll the shelf to **Server Monitor**. In **Settings → Servers**, add a server (the display name is optional). Choose SSH or Prometheus API, test the connection, and save it. If you have multiple profiles, use the card's arrows to switch between them. The card refreshes every 5, 15, 30 or 60 seconds while visible. Failed refreshes preserve the last reading with an unavailable warning.
 
-- **SSH:** enter an alias from `~/.ssh/config` or `user@host`. Use port 0 to respect SSH config. First connect in Terminal to verify the host key and ensure non-interactive key or agent authentication works (e.g. `ssh -o BatchMode=yes my-server`). ASAP uses the system SSH client with strict host-key checking and reads Linux CPU counters, memory availability and the root filesystem. No root access, agent installation, or extra listening port is required. An existing SSH control connection can be reused by OpenSSH when configured.
+- **SSH:** enter the server address (IP, hostname or `~/.ssh/config` alias), and optionally a username and port. Login uses SSH keys, not passwords. Run the command shown under **Before you test** once in Terminal to accept the host key. For a `.pem` key file, add it to `~/.ssh/config`. ASAP uses the system SSH client with strict host-key checking and reads Linux CPU counters, memory availability and the root filesystem. No root access, agent installation, or extra listening port is required. An existing SSH control connection can be reused by OpenSSH when configured.
 - **Prometheus API:** enter the base URL (such as `https://prometheus.example.com`), the exact node exporter's `instance` label (often host:9100), optional `job` label, and mount point (default /). The endpoint must serve the Prometheus instant-query API and Linux node exporter metrics. Optionally supply a bearer token; tokens require HTTPS and are saved in macOS Keychain. Do not expose an unauthenticated Prometheus instance publicly.
 - CPU is measured from two one-second-separated counters over SSH and a two-minute rate over Prometheus. Memory uses available RAM, and disk is physical used space of the selected filesystem. The two methods may differ slightly at a given moment.
 
@@ -122,7 +122,7 @@ The first version supports Linux servers (including cloud VMs and home servers);
 
 ## Presenter Notes
 
-Click **Presenter Notes** on the shelf: the pad flips over and stays up, also while you switch to your slides. Choose **Add Notes**, type a cue and press Return (⌥Return starts a new line); each one is added to the numbered list, where you can also edit or delete it. Scroll the list and change the text size from the card. **Close** flips it back; **Esc** is left to the slide show. The pad asks to be left out of screen captures, but don't count on it. The app saves plain text in local preferences. Avoid storing secrets.
+Click **Presenter Notes** on the shelf: the pad flips over and stays up, also while you switch to your slides. Choose **Add Notes**, type a cue and press Return (⌥Return starts a new line); each one is added to the numbered list, where you can also edit or delete it. Scroll the list and change the text size from the card. **Esc to exit** (or the Esc key) flips it back; while the notes are up, Esc does not reach the slide show. The pad asks to be left out of screen captures, but don't count on it. The app saves plain text in local preferences. Avoid storing secrets.
 
 **Sharing a display can show this window.** Share just your slide window or browser tab and check from a second device before revealing anything. Cover hides the contents manually. Reopening starts covered. ASAP cannot detect or prevent capture.
 
@@ -137,9 +137,9 @@ Letting go of the key closes the cards. ASAP controls the Spotify app on your Ma
 
 The covers fill in as songs play: a song ASAP has not seen yet shows a soft gradient in place of its cover.
 
-## Bolt Run
+## ASAP Run
 
-Click **Bolt Run** on the shelf. The pad spins into an endless runner drawn like a subway map on black: the ASAP mascot runs along the lines, and you press **Space** to jump stacks of coloured keyboard keys that keep coming faster. Stacks grow to three keys at 150 points, and wide keys join at 300. Your best score is kept. **Esc** or switching apps closes it. While it is open, Space goes to the game and not to other apps.
+Click **ASAP Run** on the shelf. The pad spins into an endless runner drawn like a subway map on black: the ASAP mascot runs along the lines, and you press **Space** to jump stacks of coloured keyboard keys that keep coming faster. Stacks grow to three keys at 150 points, and wide keys join at 300. Your best score is kept. **Esc** or switching apps closes it. While it is open, Space goes to the game and not to other apps.
 
 ## Updates, feedback and usage counts
 
@@ -166,7 +166,7 @@ Requires macOS 14 Sonoma or later. Apple silicon and Intel.
 Only the Xcode Command Line Tools are needed.
 
 ```sh
-scripts/bundle.sh 0.1.0   # builds build/ASAP.app
+scripts/bundle.sh         # builds build/ASAP.app
 scripts/dmg.sh 0.1.0      # wraps it in build/ASAP-0.1.0.dmg
 open build/ASAP.app
 ```

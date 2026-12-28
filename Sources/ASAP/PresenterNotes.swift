@@ -25,7 +25,7 @@ struct NotesView: View {
             if adding {
                 // Return saves; ⌥Return starts a new line.
                 TextField("Type your note here", text: $entry, axis: .vertical)
-                    .textFieldStyle(.plain).font(.system(size: 20 * k)).lineLimit(1...3).focused($typing)
+                    .textFieldStyle(.plain).font(Theme.font(20 * k)).lineLimit(1...3).focused($typing)
                     .onSubmit(save)
                     .padding(.vertical, 14 * k)
                 ListLine()
@@ -38,11 +38,12 @@ struct NotesView: View {
                             row(i, card).id(i).transition(.move(edge: .top).combined(with: .opacity))
                         }
                         if cards.isEmpty {
-                            Text("No notes yet").font(.system(size: 16 * k)).foregroundStyle(.gray).padding(.top, 40 * k)
+                            Text("No notes yet").font(Theme.font(16 * k)).foregroundStyle(.gray).padding(.top, 40 * k)
                         }
                     }
                     .padding(.vertical, 8 * k)
                 }
+                .scrollIndicators(.never)
                 .onChange(of: cards.count) { old, new in
                     if new > old { withAnimation(still ? nil : .smooth(duration: 0.26)) { scroll.scrollTo(new - 1) } }
                 }
@@ -53,8 +54,8 @@ struct NotesView: View {
 
     private func row(_ i: Int, _ card: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12 * k) {
-            Text("\(i + 1)").font(.system(size: 14 * k)).monospacedDigit().foregroundStyle(.gray)
-            Text(verbatim: card).font(.system(size: size * k, weight: .semibold))
+            Text("\(i + 1)").font(Theme.font(14 * k)).monospacedDigit().foregroundStyle(.gray)
+            Text(verbatim: card).font(Theme.font(size * k, .medium))
                 .frame(maxWidth: .infinity, alignment: .leading)
             if adding {
                 icon("pencil", "Edit note \(i + 1)") { entry = card; editing = i; typing = true }

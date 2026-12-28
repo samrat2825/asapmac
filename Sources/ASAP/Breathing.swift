@@ -37,9 +37,9 @@ struct BreathingView: View {
             RoundedRectangle(cornerRadius: 40, style: .continuous).fill(.black)
             VStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(.green)
-                Text("Well done!").font(.system(size: 28, weight: .bold))
+                Text("Well done!").font(Theme.font(24, .bold))
                 Text("You gave yourself a minute to breathe.\nCarry that calm into what comes next.")
-                    .font(.system(size: 14)).foregroundStyle(.gray).multilineTextAlignment(.center)
+                    .font(Theme.font(14)).foregroundStyle(.gray).multilineTextAlignment(.center)
             }
         }
         .foregroundStyle(.white)
@@ -57,8 +57,8 @@ struct BreathingView: View {
                     .scaleEffect(still ? 1 : 0.65 + 0.35 * b.fill)
                     .opacity(still ? 0.3 + 0.7 * b.fill : 1)
                 VStack(spacing: 4) {
-                    Text(b.phase.rawValue).font(.system(size: 23, weight: .bold))
-                    Text("\(b.second)s").font(.system(size: 16, weight: .semibold)).foregroundStyle(.gray)
+                    Text(b.phase.rawValue).font(Theme.font(24, .bold))
+                    Text("\(b.second)s").font(Theme.font(16, .semibold)).foregroundStyle(.gray)
                 }
                 .accessibilityElement(children: .combine)
             }

@@ -17,6 +17,7 @@
     <key>SUFeedURL</key><string>https://github.com/samrat2825/asapmac/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key><string>QcR4CcMjBjCYvUuoZsrHojPN7UekwRuVDHQeIAHYVSU=</string>
     <key>ASAPRelease</key><string>__RELEASE__</string>
+    <key>ATSApplicationFontsPath</key><string>Fonts</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>

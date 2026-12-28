@@ -66,7 +66,7 @@ struct SampledRGB: Equatable {
         dismiss?.cancel()
         // NotchPanel caches its root view, so use a fresh panel for each result.
         toast?.hide()
-        toast = NotchPanel(size: CGSize(width: 254, height: 56), fitted: true)
+        toast = NotchPanel(size: CGSize(width: 254, height: 56), fitted: true, grows: false)
         toast?.show {
             HStack(spacing: 10) {
                 if let sample = self.last {
@@ -84,35 +84,6 @@ struct SampledRGB: Equatable {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
     }
 }
-
-struct ColorWidgetRow: View {
-    let controller: Controller
-
-    var body: some View {
-        let colors = controller.colors
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("Color Picker", systemImage: "eyedropper").font(.headline)
-                Spacer()
-                Button("Pick Color…") { controller.sampleColor() }.disabled(colors.picking)
-            }
-            if let sample = colors.last {
-                HStack {
-                    RoundedRectangle(cornerRadius: 6).fill(sample.swatch).frame(width: 28, height: 28)
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
-                    Button(sample.hex) { colors.copy(sample.hex) }.help("Copy HEX")
-                    Button(sample.css) { colors.copy(sample.css) }.help("Copy RGB")
-                }
-            } else {
-                Text("Click a pixel to copy its sRGB HEX code. Press Esc to cancel.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .padding(12)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}
-
 
 /// Sample a single frozen frame per display. The floating preview and the cursor
 /// are never in that image. Frames are released on selection or cancellation.

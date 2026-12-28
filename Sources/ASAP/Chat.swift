@@ -21,19 +21,18 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 8 * k) {
             HStack {
-                Button(action: close) {
-                    Text("Esc to exit").font(.system(size: 13 * k, weight: .bold)).padding(.horizontal, 10 * k).frame(height: 26 * k).background(.black, in: Capsule())
-                }
-                .buttonStyle(.plain).keyboardShortcut(.cancelAction).opacity(0.5)
+                PillButton(k: k, action: close).keyboardShortcut(.cancelAction)
                 Spacer()
             }
-            .frame(width: 520 * k, height: 26 * k)
-            VStack(spacing: 0) {
-                if messages.isEmpty { empty } else { list }
-                ListLine()
+            .frame(width: 520 * k, height: 32 * k)
+            VStack(spacing: 12 * k) {
+                VStack(spacing: 12 * k) {
+                    if messages.isEmpty { empty } else { list }
+                    Rectangle().fill(Color(red: 0x33 / 255, green: 0x36 / 255, blue: 0x3D / 255)).frame(height: 1)
+                }
                 input
             }
-            .padding(.horizontal, 33 * k).padding(.bottom, 12 * k)
+            .padding(24 * k)
             .frame(width: Layout.box.width * k, height: Layout.box.height * k)
             .background(.black, in: RoundedRectangle(cornerRadius: 40 * k, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 40 * k, style: .continuous))
@@ -46,11 +45,13 @@ struct ChatView: View {
     }
 
     private var empty: some View {
-        VStack(spacing: 8 * k) {
+        VStack(spacing: 12 * k) {
             if let mascot = Icons.chatMascot { Image(nsImage: mascot).resizable().frame(width: 73.651 * k, height: 59 * k).accessibilityHidden(true) }
-            Text("ASAP Chat").font(.system(size: 17 * k, weight: .bold))
-            Text("This chat is temporary.\nNothing is saved. Ask freely.")
-                .font(.system(size: 16 * k)).foregroundStyle(.gray).multilineTextAlignment(.center)
+            VStack(spacing: 8 * k) {
+                Text("ASAP Chat").font(Theme.font(16 * k, .semibold))
+                Text("This Chat is temporary and\nwe don’t use this data, Ask freely")
+                    .font(Theme.font(14 * k)).foregroundStyle(Color(white: 0xA3 / 255)).multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -58,31 +59,39 @@ struct ChatView: View {
     private var list: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                VStack(spacing: 10 * k) {
+                VStack(spacing: 12 * k) {
                     ForEach(messages) { m in
                         ChatRow(text: markdown(m.text), mine: m.mine, done: answering == nil || m.id != messages.last?.id, k: k).id(m.id)
                     }
                 }
-                .padding(.vertical, 14 * k)
             }
+            .scrollIndicators(.never)
+            .defaultScrollAnchor(.bottom)   // a short chat sits on the line, not at the top
             .onChange(of: messages.last?.text) { if let id = messages.last?.id { scroll.scrollTo(id, anchor: .bottom) } }
         }
         .frame(maxHeight: .infinity)
     }
 
     private var input: some View {
-        HStack(spacing: 12 * k) {
-            TextField("Type your quick question here", text: $draft)
-                .textFieldStyle(.plain).font(.system(size: 20 * k)).focused($typing).onSubmit(send)
-            Text("On-device").font(.system(size: 13 * k, weight: .semibold)).foregroundStyle(.gray)
+        HStack(alignment: .bottom, spacing: 12 * k) {
+            TextField("Type your Quick question here", text: $draft, prompt: Text("Type your Quick question here").foregroundStyle(Color(white: 0x71 / 255)), axis: .vertical)
+                .lineLimit(1...4)   // then it scrolls
+                .textFieldStyle(.plain).font(Theme.font(16 * k, .medium)).focused($typing).onSubmit(send)
+                .onKeyPress(keys: [.return]) { press in
+                    // Through the field editor, so the line breaks at the cursor, not at the end.
+                    guard press.modifiers.contains(.shift), let editor = NSApp.currentEvent?.window?.firstResponder as? NSTextView else { return .ignored }
+                    editor.insertNewlineIgnoringFieldEditor(nil)
+                    return .handled
+                }
+                .frame(minHeight: 36 * k)
+            Text("On device").font(Theme.font(14 * k)).foregroundStyle(Color(white: 0x8E / 255)).frame(height: 36 * k)
             Button(action: send) {
                 Group { if let icon = Icons.send { Image(nsImage: icon).resizable().frame(width: 20 * k, height: 20 * k) } }
-                    .frame(width: 36 * k, height: 36 * k).background(Color(red: 0x22 / 255, green: 0x7B / 255, blue: 1).opacity(0.2), in: Circle())
+                    .frame(width: 36 * k, height: 36 * k).background(Color(red: 0x22 / 255, green: 0x7B / 255, blue: 1).opacity(0.1), in: Circle())
             }
             .buttonStyle(.plain).disabled(answering != nil)
             .accessibilityLabel("Send")
         }
-        .frame(height: 62 * k)
     }
 
     private func send() {
@@ -132,15 +141,15 @@ struct ChatRow: View {
                         .frame(width: 24 * k, height: 24 * k).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel("Copy").opacity(done ? 1 : 0).disabled(!done)
-                Spacer(minLength: 0)
             }
         }
     }
 
     private func bubble(_ fill: Color, square: Alignment) -> some View {
         let r = 16 * k
-        return Text(text).font(.system(size: 16 * k)).foregroundStyle(Color(white: 0xF5 / 255)).textSelection(.enabled)
+        return Text(text).font(Theme.font(16 * k)).foregroundStyle(Color(white: 0xF5 / 255)).textSelection(.enabled)
             .padding(r)
+            .frame(maxWidth: square == .bottomLeading ? .infinity : nil, alignment: .leading)   // the reply takes the row
             .background(fill, in: UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: square == .bottomLeading ? 0 : r,
                                                          bottomTrailingRadius: square == .bottomTrailing ? 0 : r, topTrailingRadius: r))
     }

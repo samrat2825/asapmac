@@ -47,7 +47,7 @@ enum ActionSpec: Codable, Hashable {
         switch self {
         case .playPause: "Play / Pause"; case .next: "Next"; case .previous: "Previous"; case .screenDraw: "Draw"
         case .presenterNotes: "Presenter Notes"
-        case .miniGames: "Bolt Run"
+        case .miniGames: "ASAP Run"
         case .mirror: "Mirror"
         case .musicCards: "Music Cards"
         case .timer: "Timer"

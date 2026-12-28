@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import ASAP
 
@@ -31,6 +32,34 @@ final class ServerMonitorTests: XCTestCase {
         XCTAssertThrowsError(try p.validate())
     }
 
+    func testAddressAndUsernameFields() throws {
+        var p = ServerProfile()
+        p.user = "ubuntu"
+        XCTAssertThrowsError(try p.validate())   // no address yet
+        p.address = "203.0.113.10"
+        XCTAssertEqual(p.destination, "ubuntu@203.0.113.10")
+        XCTAssertEqual(p.title, "203.0.113.10")
+        p.address = "root@example.com"           // pasted whole
+        XCTAssertEqual(p.user, "root")
+        p.user = ""
+        XCTAssertEqual(p.destination, "example.com")
+        try p.validate()                         // a name is optional
+        XCTAssertEqual(try JSONDecoder().decode(ServerProfile.self, from: JSONEncoder().encode(p)), p)
+    }
+
+    func testSSHFailuresFromRealMessages() {
+        let cases: [(String, SSHFailure)] = [
+            ("ssh: Could not resolve hostname nope.invalid: nodename nor servname provided, or not known", .unresolved),
+            ("ssh: connect to host 192.0.2.1 port 22: Operation timed out", .timedOut),
+            ("ssh: connect to host 127.0.0.1 port 1: Connection refused", .refused),
+            ("No ED25519 host key is known for github.com and you have requested strict checking.\nHost key verification failed.", .unknownKey),
+            ("git@github.com: Permission denied (publickey).", .denied),
+            ("@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\nHost key verification failed.", .changedKey),
+            ("something else\n", .other("something else")),
+        ]
+        for (text, expected) in cases { XCTAssertEqual(SSHFailure(stderr: text), expected, text) }
+    }
+
     func testPrometheusQueryAndAuthValidation() throws {
         var p = ServerProfile(name: "Cloud", source: .prometheus, endpoint: "https://example.com/prom", instance: "node:9100", job: "linux")
         try p.validate(token: "test")
@@ -53,6 +82,15 @@ final class ServerMonitorTests: XCTestCase {
         XCTAssertThrowsError(try ServerClient.parsePrometheus(data("")))
         XCTAssertThrowsError(try ServerClient.parsePrometheus(data(sample + "," + sample)))
         XCTAssertThrowsError(try ServerClient.parsePrometheus(data(sample.replacingOccurrences(of: "42.5", with: "NaN"))))
+    }
+
+    /// The panel is sized by `height(_:)`, so the card's own layout has to add up to it.
+    @MainActor func testCardFitsItsPanel() {
+        for count in 1...4 {
+            let profiles = (1...count).map { ServerProfile(name: "s\($0)") }
+            let card = NSHostingView(rootView: ServerCard(profiles: profiles, status: [:], refresh: {}).frame(width: ServerCard.width).fixedSize())
+            XCTAssertEqual(card.fittingSize.height, ServerCard.height(count), accuracy: 0.5, "\(count) servers")
+        }
     }
 
     func testShelfAndActionCoding() throws {

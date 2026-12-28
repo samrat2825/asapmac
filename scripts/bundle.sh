@@ -1,8 +1,9 @@
 #!/bin/sh
-# Builds ASAP.app into build/. Usage: scripts/bundle.sh [version]
+# Builds ASAP.app into build/. Usage: scripts/bundle.sh [version]   (default: the latest release tag)
 set -e
 cd "$(dirname "$0")/.."
-VERSION=${1:-0.0.0}
+VERSION=${1:-$(git describe --tags --abbrev=0 --match "v*" 2>/dev/null | sed "s/^v//")}
+VERSION=${VERSION:-0.0.0}   # a checkout without tags
 swift build -c release
 APP=build/ASAP.app
 rm -rf "$APP"
@@ -10,6 +11,7 @@ mkdir -p "$APP/Contents/MacOS"
 cp .build/release/ASAP "$APP/Contents/MacOS/"
 mkdir -p "$APP/Contents/Frameworks" && cp -R .build/release/Sparkle.framework "$APP/Contents/Frameworks/"
 mkdir -p "$APP/Contents/Resources" && cp Assets/AppIcon.icns Assets/icons/*.svg "$APP/Contents/Resources/"
+cp -R Assets/fonts "$APP/Contents/Resources/Fonts"
 # The packages' own resources (TelemetryDeck's privacy manifest).
 for b in .build/release/*.bundle; do [ -d "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
 # Only the release workflow sets ASAP_RELEASE: other builds never update themselves.
