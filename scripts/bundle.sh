@@ -9,7 +9,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/ASAP "$APP/Contents/MacOS/"
 mkdir -p "$APP/Contents/Frameworks" && cp -R .build/release/Sparkle.framework "$APP/Contents/Frameworks/"
-mkdir -p "$APP/Contents/Resources" && cp Assets/AppIcon.icns "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources" && cp Assets/AppIcon.icns Assets/icons/*.svg "$APP/Contents/Resources/"
 # The packages' own resources (TelemetryDeck's privacy manifest).
 for b in .build/release/*.bundle; do [ -d "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
 # Only the release workflow sets ASAP_RELEASE: other builds never update themselves.

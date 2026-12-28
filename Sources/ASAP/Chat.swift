@@ -47,16 +47,7 @@ struct ChatView: View {
 
     private var empty: some View {
         VStack(spacing: 8 * k) {
-            Canvas { context, size in
-                let box = MascotArt.head.boundingBox.insetBy(dx: -8, dy: -8)
-                context.scaleBy(x: size.width / box.width, y: size.width / box.width)
-                context.translateBy(x: -box.minX, y: -box.minY)
-                context.fill(Path(MascotArt.head), with: .color(.gray))
-                context.stroke(Path(MascotArt.head), with: .color(.white.opacity(0.7)), style: StrokeStyle(lineWidth: 6, dash: [16, 10]))
-                for part in [MascotArt.eyes(closed: false), MascotArt.mouth] { context.fill(Path(part), with: .color(.black)) }
-            }
-            .frame(width: 58 * k, height: 48 * k)
-            .accessibilityHidden(true)
+            if let mascot = Icons.chatMascot { Image(nsImage: mascot).resizable().frame(width: 73.651 * k, height: 59 * k).accessibilityHidden(true) }
             Text("ASAP Chat").font(.system(size: 17 * k, weight: .bold))
             Text("This chat is temporary.\nNothing is saved. Ask freely.")
                 .font(.system(size: 16 * k)).foregroundStyle(.gray).multilineTextAlignment(.center)
@@ -69,12 +60,7 @@ struct ChatView: View {
             ScrollView {
                 VStack(spacing: 10 * k) {
                     ForEach(messages) { m in
-                        Text(markdown(m.text)).font(.system(size: 16 * k)).textSelection(.enabled)
-                            .foregroundStyle(m.mine ? .white : .gray)
-                            .padding(.horizontal, m.mine ? 12 * k : 0).padding(.vertical, m.mine ? 8 * k : 0)
-                            .background(.white.opacity(m.mine ? 0.15 : 0), in: RoundedRectangle(cornerRadius: 14 * k, style: .continuous))
-                            .frame(maxWidth: .infinity, alignment: m.mine ? .trailing : .leading)
-                            .id(m.id)
+                        ChatRow(text: markdown(m.text), mine: m.mine, done: answering == nil || m.id != messages.last?.id, k: k).id(m.id)
                     }
                 }
                 .padding(.vertical, 14 * k)
@@ -90,8 +76,8 @@ struct ChatView: View {
                 .textFieldStyle(.plain).font(.system(size: 20 * k)).focused($typing).onSubmit(send)
             Text("On-device").font(.system(size: 13 * k, weight: .semibold)).foregroundStyle(.gray)
             Button(action: send) {
-                Image(systemName: "arrow.up").font(.system(size: 16 * k, weight: .semibold)).foregroundStyle(.blue)
-                    .frame(width: 36 * k, height: 36 * k).background(.blue.opacity(0.2), in: Circle())
+                Group { if let icon = Icons.send { Image(nsImage: icon).resizable().frame(width: 20 * k, height: 20 * k) } }
+                    .frame(width: 36 * k, height: 36 * k).background(Color(red: 0x22 / 255, green: 0x7B / 255, blue: 1).opacity(0.2), in: Circle())
             }
             .buttonStyle(.plain).disabled(answering != nil)
             .accessibilityLabel("Send")
@@ -120,5 +106,42 @@ struct ChatView: View {
     /// The model writes bold and code in Markdown; anything that does not parse is shown as it came.
     private func markdown(_ text: String) -> AttributedString {
         (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
+}
+
+/// One turn of the conversation, as drawn in Figma: the question on the right; the reply beside the mascot, with a button to copy it.
+struct ChatRow: View {
+    let text: AttributedString
+    let mine: Bool
+    var done = true     // a reply still streaming has nothing to copy yet
+    var k: CGFloat = 1
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8 * k) {
+            if mine {
+                Spacer(minLength: 60 * k)
+                bubble(Color(white: 5 / 255), square: .bottomTrailing)
+            } else {
+                if let mascot = Icons.chatMascot { Image(nsImage: mascot).resizable().frame(width: 40 * k, height: 32 * k).accessibilityHidden(true) }
+                bubble(Color(red: 0x22 / 255, green: 0x7B / 255, blue: 1).opacity(0.2), square: .bottomLeading)
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(String(text.characters), forType: .string)
+                } label: {
+                    Group { if let icon = Icons.copy { Image(nsImage: icon).resizable().frame(width: 16 * k, height: 16 * k) } }
+                        .frame(width: 24 * k, height: 24 * k).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Copy").opacity(done ? 1 : 0).disabled(!done)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func bubble(_ fill: Color, square: Alignment) -> some View {
+        let r = 16 * k
+        return Text(text).font(.system(size: 16 * k)).foregroundStyle(Color(white: 0xF5 / 255)).textSelection(.enabled)
+            .padding(r)
+            .background(fill, in: UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: square == .bottomLeading ? 0 : r,
+                                                         bottomTrailingRadius: square == .bottomTrailing ? 0 : r, topTrailingRadius: r))
     }
 }

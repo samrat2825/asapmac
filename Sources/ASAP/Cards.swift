@@ -162,10 +162,24 @@ private extension Color {
             let cards = status == errSecItemNotFound ? [] : (out as? Data).flatMap { try? JSONDecoder().decode([PaymentCard].self, from: $0) }
             DispatchQueue.main.async {
                 guard !self.loaded else { return }
-                if let cards { self.cards = cards; self.loaded = true; self.problem = nil }
+                if let cards { self.cards = cards; self.loaded = true; self.problem = nil; self.addTestCardsIfAsked() }
                 else { self.problem = "The saved cards could not be read from the Keychain (\(status))." }
             }
         }
+    }
+
+    /// The payment industry's published test numbers: they pass the checks and are nobody's card.
+    static let testCards = [
+        PaymentCard(number: "4111111111111111", holder: "Test Visa", expiry: "12/30", bank: .hdfc, label: "Test"),
+        PaymentCard(number: "5555555555554444", holder: "Test Mastercard", expiry: "11/29", bank: .icici, label: "Test", debit: true),
+        PaymentCard(number: "378282246310005", holder: "Test Amex", expiry: "10/28", bank: .amex, label: "Test"),
+    ]
+
+    /// `open build/ASAP.app --args --test-cards` adds them beside the saved ones. Releases ignore it.
+    private func addTestCardsIfAsked() {
+        guard CommandLine.arguments.contains("--test-cards"), Bundle.main.object(forInfoDictionaryKey: "ASAPRelease") as? String != "yes" else { return }
+        let missing = Self.testCards.filter { test in !cards.contains { $0.number == test.number } }
+        if !missing.isEmpty { _ = write(cards + missing) }
     }
 
     /// False when the Keychain refused; the list is then left as it was.

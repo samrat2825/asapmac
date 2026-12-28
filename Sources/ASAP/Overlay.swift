@@ -255,6 +255,7 @@ struct ZoneView: View {
             } else if case .button(let a) = zone.kind {
                 VStack(spacing: 4) {
                     if let icon = a.appIcon { Image(nsImage: icon).resizable().frame(width: 44, height: 44) }
+                    else if let icon = a.icon(28) { Image(nsImage: icon).frame(height: 32) }
                     else { Image(systemName: zone.symbol).font(.system(size: 26)).frame(height: 32) }
                     Text(zone.title).font(.system(size: 13)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4)
                 }

@@ -24,6 +24,18 @@ final class FeatureTests: XCTestCase {
         XCTAssertTrue(Layout.shelf.contains(.chat))
     }
 
+    func testIconsLoad() {
+        let folder = URL(fileURLWithPath: #filePath).appending(path: "../../../Assets/icons").standardized
+        for name in ["chat-mascot", "send", "copy", "chat"] { XCTAssertNotNil(Icons.load(name, in: folder), name) }
+    }
+
+    func testTestCardsAreValidAndTheMascotFollowsTheNextTask() {
+        for card in CardStore.testCards { XCTAssertNil(card.problem, card.holder) }
+        XCTAssertTrue(Onboarding.line(.tryIt, tried: [], key: "Right ⌘").contains("Mr. ASAP"))
+        XCTAssertTrue(Onboarding.line(.tryIt, tried: [.hold], key: "Right ⌘").contains("twice"))
+        XCTAssertTrue(Onboarding.line(.tryIt, tried: Set(Onboarding.Try.allCases), key: "Right ⌘").contains("natural"))
+    }
+
     func testWelcomeIsForFirstInstallsOnly() {
         let store = UserDefaults(suiteName: "ASAPTests.welcome")!
         func fresh() { store.removePersistentDomain(forName: "ASAPTests.welcome") }

@@ -5,11 +5,24 @@ import SwiftUI
 @Observable final class Onboarding {
     enum Step: Int, CaseIterable { case permission, tryIt, setup }
     /// What the person can do on the pad. The Controller reports each as it happens.
-    enum Try: CaseIterable { case hold, slide, click, scroll, lock }
+    enum Try: CaseIterable { case hold, lock, slide, click, scroll }
 
     var step = Step.permission
     var tried: Set<Try> = []
     var permitted = false { didSet { if permitted && step == .permission { step = .tryIt } } }
+
+    /// What Mr. ASAP says: one line for the permission, then one for whatever is still to be tried.
+    static func line(_ step: Step, tried: Set<Try>, key: String) -> String {
+        if step == .permission { return "Hi there, I am Mr. ASAP! Let me in and I'll show you around." }
+        return switch Try.allCases.first(where: { !tried.contains($0) }) {
+        case .hold: "Hi there, I am Mr. ASAP! Hold \(key) and come meet me."
+        case .lock: "There I am! Now tap \(key) twice and I'll stay put."
+        case .slide: "Slide an edge. I like it bright, but you choose."
+        case .click: "Press a button right down. I don't budge for a tap."
+        case .scroll: "Swipe along the top. There's more up here with me."
+        case nil: "You're a natural. Let's make it yours."
+        }
+    }
 
     private static let key = "onboarded"
 
@@ -52,6 +65,7 @@ struct WelcomeView: View {
 
     @ViewBuilder private var permission: some View {
         title("Welcome to ASAP", "Hold a key and your trackpad becomes a control pad. Let go and it's a trackpad again.")
+        speech
         Text("macOS has to allow this first. ASAP uses the permission to see when you hold the key, and to keep the pointer still while you use the pad.")
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(Self.permissionSteps.enumerated()), id: \.offset) { i, line in
@@ -74,11 +88,12 @@ struct WelcomeView: View {
 
     @ViewBuilder private var tryIt: some View {
         title("Try it", "Use your real trackpad. Each line ticks off as you do it.")
+        speech
         row(.hold, "Hold \(key)", "The pad appears on screen.")
+        row(.lock, "Tap \(key) twice", "The pad stays up on its own. Tap twice again to release it.")
         row(.slide, "Slide a finger up or down an edge", "Left is brightness, right is volume.")
         row(.click, "Press down on a button", "A touch alone does nothing. Esc closes what opens.")
         row(.scroll, "Swipe two fingers sideways along the top", "There are more features on the shelf.")
-        row(.lock, "Tap \(key) twice", "The pad stays up. Tap twice again to release it.")
         Spacer()
         footer(model.tried.count == Onboarding.Try.allCases.count ? "Continue" : "Skip") { model.step = .setup }
     }
@@ -103,6 +118,18 @@ struct WelcomeView: View {
         .padding(.horizontal, -20)
         .onAppear { sharing = usage?.isOn() ?? false }
         footer("Done") { usage?.set(sharing); finish() }
+    }
+
+    private var speech: some View {
+        let line = Onboarding.line(model.step, tried: model.tried, key: key)
+        return HStack(spacing: 10) {
+            Canvas { context, _ in Mascot.asap.draw(.sit, in: context) }
+                .frame(width: Mascot.size.width, height: Mascot.size.height).accessibilityHidden(true)
+            Text(line).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(.black)
+                .padding(.horizontal, 12).padding(.vertical, 8).background(.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(.black.opacity(0.15)))
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func title(_ head: String, _ sub: String) -> some View {

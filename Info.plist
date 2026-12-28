@@ -14,7 +14,7 @@
     <key>ASAPFeedbackURL</key><string>https://tally.so/r/Eq02EN</string>
     <key>ASAPTelemetryDeckAppID</key><string>403501BA-9A4D-4DEB-8CF7-F8CDB0847DA4</string>
     <!-- Sparkle. The public key comes from generate_keys; updates stay off while it is empty. -->
-    <key>SUFeedURL</key><string>https://github.com/samrat2825/macpad/releases/latest/download/appcast.xml</string>
+    <key>SUFeedURL</key><string>https://github.com/samrat2825/asapmac/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key><string>QcR4CcMjBjCYvUuoZsrHojPN7UekwRuVDHQeIAHYVSU=</string>
     <key>ASAPRelease</key><string>__RELEASE__</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>

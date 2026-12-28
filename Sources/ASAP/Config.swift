@@ -84,6 +84,9 @@ enum ActionSpec: Codable, Hashable {
 
     var isWidget: Bool { if case .widget = self { true } else { false } }
 
+    /// The actions drawn with their own icon instead of the SF Symbol.
+    func icon(_ side: CGFloat) -> NSImage? { self == .chat ? Icons.chat(side) : nil }
+
     var symbol: String {
         switch self {
         case .playPause: "playpause.fill"; case .next: "forward.fill"; case .previous: "backward.fill"; case .screenDraw: "pencil.tip.crop.circle"

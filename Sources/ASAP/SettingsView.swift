@@ -196,13 +196,13 @@ struct ActionPicker: View {
                 }
             }
         } label: {
-            Label(action.title, systemImage: action.symbol)
+            ActionLabel(action: action)
         }
         .fixedSize()
     }
 
     private func item(_ a: ActionSpec) -> some View {
-        Toggle(isOn: Binding(get: { a == action }, set: { _ in action = a })) { Label(a.title, systemImage: a.symbol) }
+        Toggle(isOn: Binding(get: { a == action }, set: { _ in action = a })) { ActionLabel(action: a) }
     }
 }
 
@@ -379,5 +379,14 @@ struct ShapeThumbnail: View {
         .frame(width: 28, height: 28)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .accessibilityHidden(true)
+    }
+}
+
+private struct ActionLabel: View {
+    let action: ActionSpec
+
+    var body: some View {
+        if let icon = action.icon(14) { Label { Text(action.title) } icon: { Image(nsImage: icon) } }
+        else { Label(action.title, systemImage: action.symbol) }
     }
 }
