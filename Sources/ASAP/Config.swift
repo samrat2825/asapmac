@@ -7,9 +7,13 @@ struct Config: Codable {
     var scale: Double = 1          // pad size, 0.6...1.6
     var opacity: Double = 0.5      // pad background
     var placement: Placement = .center
-    var gestures: [Gesture] = [Gesture.s]
-    var addedShutDown: Bool?   // S was offered to configs saved before it existed; deleting it must stick
+    var gestures: [Gesture] = Gesture.starters()
+    var addedShutDown: Bool?   // legacy key kept so existing configs decode cleanly
+    var addedStarters: Bool?   // starter shapes added once for existing configs; deleting them sticks
     var snippets: [Snippet] = []
+    var shelfOrder: [ActionSpec]?    // nil = Layout.builtIn
+    var hiddenShelf: [ActionSpec]?   // nil = []
+    var buttonRow: [ActionSpec]?     // nil = Layout.defaultRow
 
     enum Placement: String, Codable, CaseIterable { case left, center, right }
 }
@@ -29,7 +33,38 @@ struct Gesture: Codable, Identifiable {
 
     static let z = Gesture(name: "Z", action: .undo, samples: [[CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0)]])
 
-    static let s = Gesture(name: "S", action: .shutDown, samples: [[(1.0, 0.85), (0.75, 1), (0.4, 1), (0.1, 0.85), (0.05, 0.7), (0.2, 0.57), (0.5, 0.5), (0.8, 0.43), (0.95, 0.3), (0.9, 0.15), (0.6, 0), (0.25, 0), (0, 0.15)].map { CGPoint(x: $0.0, y: $0.1) }])
+    static let s = Gesture(name: "S", action: .screenDraw, samples: [[(1.0, 0.85), (0.75, 1), (0.4, 1), (0.1, 0.85), (0.05, 0.7), (0.2, 0.57), (0.5, 0.5), (0.8, 0.43), (0.95, 0.3), (0.9, 0.15), (0.6, 0), (0.25, 0), (0, 0.15)].map { CGPoint(x: $0.0, y: $0.1) }])
+
+    private static let circle: [CGPoint] = (0...24).map { i in
+        let a = Double.pi / 2 - Double(i) / 24.0 * 2.0 * Double.pi
+        return CGPoint(x: 0.5 + 0.45 * cos(a), y: 0.5 + 0.45 * sin(a))
+    }
+
+    private static let check: [CGPoint] = [
+        CGPoint(x: 0.08, y: 0.50), CGPoint(x: 0.22, y: 0.32), CGPoint(x: 0.36, y: 0.14),
+        CGPoint(x: 0.64, y: 0.51), CGPoint(x: 0.92, y: 0.88),
+    ]
+
+    private static let triangle: [CGPoint] = [
+        CGPoint(x: 0.5, y: 0.94), CGPoint(x: 0.92, y: 0.12), CGPoint(x: 0.08, y: 0.12), CGPoint(x: 0.5, y: 0.94),
+    ]
+
+    private static let arcC: [CGPoint] = (0...16).map { i in
+        let a = Double.pi * 0.35 + Double(i) / 16.0 * (Double.pi * 1.3)
+        return CGPoint(x: 0.55 + 0.45 * cos(a), y: 0.5 + 0.45 * sin(a))
+    }
+
+    /// The shapes a new config starts with (distinct topologies under $1 rotation normalization).
+    static func starters(chatAvailable: Bool = Assistant.available) -> [Gesture] {
+        [
+            Gesture(name: "S", action: .screenDraw, samples: s.samples),
+            Gesture(name: "O", action: .mirror, samples: [circle]),
+            Gesture(name: "✓", action: .tasks, samples: [check]),
+            Gesture(name: "△", action: .timer, samples: [triangle]),
+            Gesture(name: "C", action: .pickColor, samples: [arcC]),
+            Gesture(name: "Z", action: chatAvailable ? .chat : .miniGames, samples: z.samples),
+        ]
+    }
 }
 
 enum ActionSpec: Codable, Hashable {
@@ -141,19 +176,25 @@ enum ActionSpec: Codable, Hashable {
     @ObservationIgnored var onChange: (() -> Void)?
 
     static let url: URL = {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "MacPad")   // the pre-rename name, as in the Keychain services: changing it loses saved data
+        // Tests get a folder of their own: they must neither read nor rewrite the user's setup.
+        let base = NSClassFromString("XCTestCase") == nil ? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            : FileManager.default.temporaryDirectory.appending(path: "asap-tests-\(ProcessInfo.processInfo.processIdentifier)")
+        let dir = base.appending(path: "MacPad")   // the pre-rename name, as in the Keychain services: changing it loses saved data
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appending(path: "config.json")
     }()
 
     private init() {
         config = (try? JSONDecoder().decode(Config.self, from: Data(contentsOf: Store.url))) ?? Config()
-        if config.addedShutDown == nil {
-            if !config.gestures.contains(where: { $0.action == .shutDown }) { config.gestures.append(.s) }
-            config.addedShutDown = true
+        if config.addedStarters == nil {
+            // Once only, so a starter later rebound to these stays. User-taught shapes have their own strokes.
+            config.gestures.removeAll { $0.action == .shutDown && $0.samples == Gesture.s.samples }
+            config.gestures.removeAll { $0.action == .undo && $0.samples == Gesture.z.samples }
+            for starter in Gesture.starters() where !config.gestures.contains(where: { $0.name == starter.name }) {
+                config.gestures.append(starter)
+            }
+            config.addedStarters = true
         }
-        // Z → Undo used to be built in. Only that exact one goes: a Z the user taught has its own strokes.
-        config.gestures.removeAll { $0.action == .undo && $0.samples == Gesture.z.samples }
     }
 
     private func save() {

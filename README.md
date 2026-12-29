@@ -10,7 +10,7 @@ A feature that takes the pad's place (ASAP Run, Breathing, Deck Notes, Cards, Fa
 - **Left edge**: brightness slider. Slide a finger up or down.
 - **Right edge**: volume slider.
 - **Button row** (inside the pad): Previous, Play / Pause, Next and Draw; the first three go to Spotify whenever it is running, otherwise to whatever is playing.
-- **Middle**: a draw pad. Draw a shape with one finger and it runs an action. An S opens the Shut Down dialog to start with; teach your own shapes in Settings.
+- **Middle**: a draw pad. Draw a shape with one finger and it runs an action. It starts with S (draw on screen), O (mirror), ✓ (tasks), △ (timer), C (pick a color) and Z (chat, or mini games); change them or teach your own in Settings.
 
 Free, open source (MIT), no account needed, no tracking.
 

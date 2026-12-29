@@ -32,6 +32,7 @@ final class Controller {
     private lazy var overlay = Overlay(state: state)
     private lazy var screenDraw = ScreenDraw()
     private(set) var drawing = false
+    var onOpenLayout: (() -> Void)?
     private(set) var locked = false
     var onDrawing: ((Bool) -> Void)?
     var onStatus: ((String) -> Void)?
@@ -114,12 +115,14 @@ final class Controller {
         // The same card with a text field, so it is swapped in without the flip.
         state.addEntry = { [weak self] in
             guard let self, state.screen == .tasks || state.screen == .notes else { return }
+            if !locked { screenLocked = true; setLocked(true) }
             state.screen = state.screen == .tasks ? .taskForm : .notesForm(nil)
             overlay.show()
             overlay.setTyping(true)
         }
         state.editNote = { [weak self] note in
             guard let self, state.screen == .notes else { return }
+            if !locked { screenLocked = true; setLocked(true) }
             state.screen = .notesForm(note)
             overlay.show()
             overlay.setTyping(true)
@@ -136,6 +139,12 @@ final class Controller {
             }
             cardsOver = NSWorkspace.shared.frontmostApplication?.processIdentifier
             flip(to: state.screen == .contactForm ? .contacts : .cards)
+        }
+        // Unlocked first: the pad floats above every window, so it would cover Settings.
+        state.editLayout = { [weak self] in
+            self?.screenLocked = false
+            self?.setLocked(false)
+            self?.onOpenLayout?()
         }
         state.slide = { [weak self] s, v in self?.setLevel(s, v) }
         state.turn = { [weak self] page in self?.state.page = page; self?.refreshZones() }
@@ -344,6 +353,11 @@ final class Controller {
     private func loadWidgets() {
         Layout.widgets = Widgets.list().map { .widget($0) }
         Layout.chatAvailable = Assistant.available
+    }
+
+    func layoutChanged() {
+        state.shelfScroll = min(state.shelfScroll, Layout.maxShelfScroll)
+        refreshZones()
     }
 
     private func refreshZones() {

@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         item.menu = menu
         NSApp.mainMenu = Self.editMenu()
         controller.onRun = { [weak self] action in self?.services.opened(action) }
+        controller.onOpenLayout = { [weak self] in self?.showSettings(tab: 1) }
         controller.onTried = { [weak self] in self?.onboarding.tried.insert($0) }
         controller.start(prompt: !firstRun)
         services.start(ask: !firstRun)
@@ -112,7 +113,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     func menuWillOpen(_ menu: NSMenu) { lock.state = controller.locked ? .on : .off }
 
-    @objc private func openSettings() {
+    @objc private func openSettings() { showSettings(tab: 0) }
+
+    private func showSettings(tab: Int) {
         if settings == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                              backing: .buffered, defer: false)
@@ -132,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             w.center()
             settings = w
         }
-        UserDefaults.standard.set(0, forKey: "settings.tab")   // always opens on General
+        UserDefaults.standard.set(tab, forKey: "settings.tab")
         showWindow(settings)
     }
 

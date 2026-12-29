@@ -27,7 +27,7 @@ final class FeatureTests: XCTestCase {
 
     func testIconsLoad() {
         let folder = URL(fileURLWithPath: #filePath).appending(path: "../../../Assets/icons").standardized
-        for name in ["chat-mascot", "send", "copy", "ai-sparkles", "ai-refresh", "ai-reset", "pad-pause", "speed-gauge", "speed-chevron", "speed-restart", "speed-pause", "speed-ping", "speed-upload", "timer-clock", "timer-clock-compact", "timer-pause", "timer-stop", "pad-brightness", "pad-volume", "card-nfc", "card-copy", "card-space", "breathe-ring", "breathe-mascot", "contacts-trash"] + (Layout.row + Layout.builtIn).compactMap(\.iconName) { XCTAssertNotNil(Icons.load(name, in: folder), name) }
+        for name in ["chat-mascot", "send", "copy", "ai-sparkles", "ai-refresh", "ai-reset", "pad-pause", "speed-gauge", "speed-chevron", "speed-restart", "speed-pause", "speed-ping", "speed-upload", "timer-clock", "timer-clock-compact", "timer-pause", "timer-stop", "pad-brightness", "pad-volume", "card-nfc", "card-copy", "card-space", "breathe-ring", "breathe-mascot", "contacts-trash", "settings-layout", "settings-grip"] + (Layout.defaultRow + Layout.builtIn).compactMap(\.iconName) { XCTAssertNotNil(Icons.load(name, in: folder), name) }
     }
 
     func testResetTimeAfterTheElapsedPart() {
@@ -308,6 +308,31 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(AILimits.geminiLimits(from: Data(body.utf8)), AILimits.Limits(session: nil, week: AILimits.Window(left: 64, resets: expectedReset)))
         let both = #"{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":0.82,"reset_time":"2027-01-05T06:48:03Z"},{"id":"gemini-weekly","window":"weekly","reset_time":"2027-01-05T06:48:03Z"}]}]}"#
         XCTAssertEqual(AILimits.geminiLimits(from: Data(both.utf8)), AILimits.Limits(session: AILimits.Window(left: 82, resets: expectedReset), week: AILimits.Window(left: 0, resets: expectedReset)))
+    }
+
+    func testOrderedShelf() {
+        let widgets: [ActionSpec] = [.widget("Custom.json")]
+        let ordered = Layout.orderedShelf(order: [.aiLimits, .serverMonitor], hidden: [.miniGames, .breathe], chatAvailable: false, widgets: widgets)
+        XCTAssertEqual(ordered.prefix(2), [.aiLimits, .serverMonitor])
+        XCTAssertFalse(ordered.contains(.miniGames))
+        XCTAssertFalse(ordered.contains(.breathe))
+        XCTAssertFalse(ordered.contains(.chat))
+        XCTAssertEqual(ordered.last, .widget("Custom.json"))
+    }
+
+    func testStarterGesturesAreDistinctAndHaveNoShutDown() {
+        let withChat = Gesture.starters(chatAvailable: true)
+        let withoutChat = Gesture.starters(chatAvailable: false)
+        XCTAssertEqual(withChat.count, 6)
+        XCTAssertFalse(withChat.contains { $0.action == .shutDown })
+        XCTAssertTrue(withChat.contains { $0.action == .chat })
+        XCTAssertTrue(withoutChat.contains { $0.action == .miniGames })
+        let templates = Shapes.templates(withChat)
+        for starter in withChat {
+            let hit = Shapes.recognize(starter.samples[0], templates: templates)
+            XCTAssertEqual(hit?.template.name, starter.name)
+            XCTAssertGreaterThanOrEqual(hit?.score ?? 0, Shapes.minScore)
+        }
     }
 
 }

@@ -14,8 +14,8 @@ struct SettingsView: View {
     @State private var server = ServerForm()    // kept here so a half-typed server survives a change of page
 
     private static let pages: [(tag: Int, title: String, icon: String)] = [
-        (0, "General", "settings-general"), (2, "Gestures", "settings-gestures"), (3, "Snippets", "settings-snippets"),
-        (5, "Widgets", "settings-widgets"), (6, "Servers", "settings-servers"),
+        (0, "General", "settings-general"), (1, "Layout", "settings-layout"), (2, "Gestures", "settings-gestures"),
+        (3, "Snippets", "settings-snippets"), (5, "Widgets", "settings-widgets"), (6, "Servers", "settings-servers"),
     ]
     private static let repo = "https://github.com/samrat2825/asapmac"
 
@@ -39,6 +39,7 @@ struct SettingsView: View {
 
     @ViewBuilder private var page: some View {
         switch tab {
+        case 1: LayoutTab(store: store, controller: controller)
         case 2: GesturesTab(store: store, controller: controller)
         case 3: SnippetsTab(store: store)
         case 5: WidgetsTab(controller: controller)
@@ -372,11 +373,203 @@ private func choosePath(folder: Bool) -> URL? {
     return panel.runModal() == .OK ? panel.url : nil
 }
 
+struct LayoutTab: View {
+    @Bindable var store: Store
+    let controller: Controller
+    @State private var dragging: ActionSpec?
+
+    private var availableBuiltIn: [ActionSpec] {
+        Layout.fullShelfOrder(order: store.config.shelfOrder).filter { $0 != .chat || Assistant.available }
+    }
+
+    private var hiddenSet: Set<ActionSpec> { Set(store.config.hiddenShelf ?? []) }
+    private var visibleShelf: [ActionSpec] { availableBuiltIn.filter { !hiddenSet.contains($0) } }
+    private var hiddenShelf: [ActionSpec] { availableBuiltIn.filter { hiddenSet.contains($0) } }
+
+    private var rowButtons: [ActionSpec] {
+        let saved = store.config.buttonRow ?? Layout.defaultRow
+        return saved.isEmpty ? Layout.defaultRow : saved
+    }
+
+    var body: some View {
+        SettingsPage {
+            SettingsSection(title: "Shelf") {
+                SettingsCard {
+                    HStack {
+                        Text("Pin your most-used tools to the first 5 slots so they show without scrolling.")
+                            .font(Theme.font(12)).foregroundStyle(Theme.detail)
+                        Spacer()
+                        Button("Reset") {
+                            store.config.shelfOrder = nil
+                            store.config.hiddenShelf = nil
+                            controller.layoutChanged()
+                        }
+                        .buttonStyle(SettingsButton())
+                        .disabled(store.config.shelfOrder == nil && (store.config.hiddenShelf ?? []).isEmpty)
+                    }
+                    let shown = visibleShelf
+                    ForEach(Array(shown.enumerated()), id: \.element) { index, item in
+                        SettingsDivider()
+                        HStack(spacing: 12) {
+                            SVGIcon(name: "settings-grip").opacity(0.45).help("Drag to reorder")
+                            if let icon = item.icon(16) { Image(nsImage: icon) }
+                            Text(item.title).font(Theme.font(16, .medium))
+                            Spacer()
+                            Button { move(item, by: -1) } label: {
+                                SVGIcon(name: "settings-chevron").rotationEffect(.degrees(180)).frame(width: 24, height: 24).contentShape(Rectangle())
+                            }
+                            .buttonStyle(SettingsPressStyle()).disabled(index == 0).opacity(index == 0 ? 0.3 : 1)
+                            .accessibilityLabel("Move \(item.title) up")
+                            Button { move(item, by: 1) } label: {
+                                SVGIcon(name: "settings-chevron").frame(width: 24, height: 24).contentShape(Rectangle())
+                            }
+                            .buttonStyle(SettingsPressStyle()).disabled(index == shown.count - 1).opacity(index == shown.count - 1 ? 0.3 : 1)
+                            .accessibilityLabel("Move \(item.title) down")
+                            Button("Hide") { setHidden(item, true) }
+                                .buttonStyle(SettingsButton(size: 14))
+                                .disabled(shown.count <= 1)
+                        }
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                        .opacity(dragging == item ? 0.45 : 1)
+                        .onDrag {
+                            dragging = item
+                            return NSItemProvider(object: item.title as NSString)
+                        }
+                        .onDrop(of: [.text], delegate: ShelfDropDelegate(
+                            target: item,
+                            dragging: $dragging,
+                            reorder: { from, to in reorder(from: from, to: to) },
+                            finish: { controller.layoutChanged() }
+                        ))
+                        if index == 4 && shown.count > 5 {
+                            HStack(spacing: 8) {
+                                Theme.outline.frame(height: 1)
+                                Text("First 5 visible without scrolling").font(Theme.font(12)).foregroundStyle(Theme.dim).fixedSize()
+                                Theme.outline.frame(height: 1)
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+            }
+            if !hiddenShelf.isEmpty {
+                SettingsSection(title: "Hidden") {
+                    SettingsCard {
+                        ForEach(Array(hiddenShelf.enumerated()), id: \.element) { index, item in
+                            if index > 0 { SettingsDivider() }
+                            HStack(spacing: 12) {
+                                if let icon = item.icon(16) { Image(nsImage: icon).opacity(0.6) }
+                                Text(item.title).font(Theme.font(16, .medium)).foregroundStyle(Theme.dim)
+                                Spacer()
+                                Button("Show") { setHidden(item, false) }
+                                    .buttonStyle(SettingsButton(kind: .filled, size: 14))
+                            }
+                        }
+                    }
+                }
+            }
+            SettingsSection(title: "Button Row") {
+                SettingsCard {
+                    HStack {
+                        Text("The 4 buttons inside the pad, from left to right.")
+                            .font(Theme.font(12)).foregroundStyle(Theme.detail)
+                        Spacer()
+                        Button("Reset") {
+                            store.config.buttonRow = nil
+                            controller.layoutChanged()
+                        }
+                        .buttonStyle(SettingsButton())
+                        .disabled(store.config.buttonRow == nil)
+                    }
+                    let buttons = rowButtons
+                    ForEach(buttons.indices, id: \.self) { index in
+                        SettingsDivider()
+                        SettingsRow(title: "Slot \(index + 1)") {
+                            ActionPicker(action: Binding(
+                                get: { rowButtons[index] },
+                                set: { next in
+                                    var updated = rowButtons
+                                    // One tile per action (tiles are told apart by it): a repeat swaps the two slots.
+                                    if let other = updated.firstIndex(of: next) { updated[other] = updated[index] }
+                                    updated[index] = next
+                                    store.config.buttonRow = updated
+                                    controller.layoutChanged()
+                                }
+                            ))
+                        }
+                    }
+                }
+            }
+        }
+        // A row let go between rows or outside the list still ends the drag, or it stays dimmed.
+        .onDrop(of: [.text], isTargeted: nil) { _ in dragging = nil; return true }
+    }
+
+    private func move(_ item: ActionSpec, by delta: Int) {
+        var full = Layout.fullShelfOrder(order: store.config.shelfOrder)
+        let shown = visibleShelf
+        guard let visibleIndex = shown.firstIndex(of: item) else { return }
+        let targetIndex = visibleIndex + delta
+        guard shown.indices.contains(targetIndex) else { return }
+        let other = shown[targetIndex]
+        guard let i = full.firstIndex(of: item), let j = full.firstIndex(of: other) else { return }
+        full.swapAt(i, j)
+        store.config.shelfOrder = full
+        controller.layoutChanged()
+    }
+
+    private func reorder(from: ActionSpec, to: ActionSpec) {
+        guard from != to else { return }
+        var full = Layout.fullShelfOrder(order: store.config.shelfOrder)
+        guard let i = full.firstIndex(of: from), let j = full.firstIndex(of: to) else { return }
+        withAnimation(.smooth(duration: 0.18)) {
+            let moved = full.remove(at: i)
+            full.insert(moved, at: j)
+            store.config.shelfOrder = full
+        }
+        controller.layoutChanged()
+    }
+
+    private func setHidden(_ item: ActionSpec, _ hide: Bool) {
+        var hidden = store.config.hiddenShelf ?? []
+        if hide {
+            if !hidden.contains(item) { hidden.append(item) }
+        } else {
+            hidden.removeAll { $0 == item }
+        }
+        store.config.hiddenShelf = hidden.isEmpty ? nil : hidden
+        controller.layoutChanged()
+    }
+}
+
+private struct ShelfDropDelegate: DropDelegate {
+    let target: ActionSpec
+    @Binding var dragging: ActionSpec?
+    let reorder: (ActionSpec, ActionSpec) -> Void
+    let finish: () -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let dragging, dragging != target else { return }
+        reorder(dragging, target)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        finish()
+        return true
+    }
+}
+
 struct GesturesTab: View {
     @Bindable var store: Store
     let controller: Controller
     @State private var name = ""
-    @State private var action: ActionSpec = .undo
+    @State private var action: ActionSpec = .screenDraw
     @State private var selected: Gesture.ID?
 
     private func removeSelected() {
@@ -384,52 +577,98 @@ struct GesturesTab: View {
         selected = nil
     }
 
+    private func hasStarter(_ starter: Gesture) -> Bool {
+        store.config.gestures.contains { $0.name == starter.name && $0.samples == starter.samples }
+    }
+
     var body: some View {
-        SettingsSection(title: "Gestures") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Shapes drawn in the middle of the pad, and what each one does.").font(Theme.font(12)).foregroundStyle(Theme.detail)
-                    .padding(.horizontal, 12)
-                List(selection: $selected) {
-                    ForEach($store.config.gestures) { $g in
-                        HStack(spacing: 12) {
-                            ShapeThumbnail(points: g.samples.first ?? [])
-                            Text(g.name).font(Theme.font(16, .medium))
-                            Spacer()
-                            ActionPicker(action: $g.action)
+        SettingsPage {
+            SettingsSection(title: "Gestures") {
+                SettingsCard {
+                    HStack {
+                        Text("Shapes drawn in the middle of the pad, and what each one does. Start at the white dot.")
+                            .font(Theme.font(12)).foregroundStyle(Theme.detail)
+                        Spacer()
+                        if controller.state.recording == nil {
+                            Button("Add Gesture") {
+                                controller.state.recording = []
+                                controller.state.message = "Draw it 1/3"
+                            }
+                            .buttonStyle(SettingsButton(kind: .filled, size: 14))
                         }
-                        .padding(.vertical, 4)
+                    }
+                    if let samples = controller.state.recording {
+                        SettingsDivider()
+                        if samples.count < 3 {
+                            HStack {
+                                Text("Hold the key and draw your shape in the middle of the pad. \(samples.count)/3 done.").font(Theme.font(14))
+                                Spacer()
+                                Button("Cancel") { stopTeaching() }.buttonStyle(SettingsButton(size: 14))
+                            }
+                        } else {
+                            HStack {
+                                TextField("Name", text: $name).field().frame(width: 180)
+                                ActionPicker(action: $action)
+                                Spacer()
+                                Button("Cancel") { stopTeaching() }.buttonStyle(SettingsButton(size: 14))
+                                Button("Save") {
+                                    store.config.gestures.append(Gesture(name: name.isEmpty ? "Shape" : name, action: action, samples: samples))
+                                    stopTeaching()
+                                }
+                                .buttonStyle(SettingsButton(kind: .primary, size: 14))
+                            }
+                        }
+                    }
+                    if store.config.gestures.isEmpty {
+                        SettingsDivider()
+                        Text("No gestures yet. Draw your own or add a starter shape below.")
+                            .font(Theme.font(14)).foregroundStyle(Theme.dim)
+                            .padding(.vertical, 4)
+                    } else {
+                        ForEach($store.config.gestures) { $g in
+                            SettingsDivider()
+                            HStack(spacing: 12) {
+                                ShapeThumbnail(points: g.samples.first ?? [])
+                                Text(g.name).font(Theme.font(16, .medium))
+                                Spacer()
+                                ActionPicker(action: $g.action)
+                                Button("Remove", role: .destructive) {
+                                    let id = g.id
+                                    store.config.gestures.removeAll { $0.id == id }
+                                    if selected == id { selected = nil }
+                                }
+                                .buttonStyle(SettingsButton(size: 14))
+                            }
+                        }
                     }
                 }
-                .onDeleteCommand { removeSelected() }
-                .card()
-                if let samples = controller.state.recording {
-                    if samples.count < 3 {
-                        HStack {
-                            Text("Hold the key and draw your shape in the middle of the pad. \(samples.count)/3 done.").font(Theme.font(14))
-                            Spacer()
-                            Button("Cancel") { stopTeaching() }.buttonStyle(SettingsButton(size: 14))
-                        }
-                    } else {
-                        HStack {
-                            TextField("Name", text: $name).field().frame(width: 180)
-                            ActionPicker(action: $action)
-                            Spacer()
-                            Button("Cancel") { stopTeaching() }.buttonStyle(SettingsButton(size: 14))
-                            Button("Save") {
-                                store.config.gestures.append(Gesture(name: name.isEmpty ? "Shape" : name, action: action, samples: samples))
-                                stopTeaching()
+            }
+            SettingsSection(title: "Starter Shapes") {
+                SettingsCard {
+                    Text("Added by default. If you remove one, add it back here.")
+                        .font(Theme.font(12)).foregroundStyle(Theme.detail)
+                    ForEach(Gesture.starters()) { starter in
+                        SettingsDivider()
+                        HStack(spacing: 12) {
+                            ShapeThumbnail(points: starter.samples.first ?? [])
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(starter.name).font(Theme.font(16, .medium))
+                                Text(starter.action.title).font(Theme.font(12)).foregroundStyle(Theme.dim)
                             }
-                            .buttonStyle(SettingsButton(kind: .primary, size: 14))
+                            Spacer()
+                            if hasStarter(starter) {
+                                Text("Added").font(Theme.font(14)).foregroundStyle(Theme.dim).padding(.horizontal, 12)
+                            } else {
+                                Button("Add") {
+                                    store.config.gestures.append(Gesture(name: starter.name, action: starter.action, samples: starter.samples))
+                                }
+                                .buttonStyle(SettingsButton(kind: .filled, size: 14))
+                            }
                         }
                     }
-                } else {
-                    ListBar(canRemove: store.config.gestures.contains { $0.id == selected },
-                            add: { controller.state.recording = []; controller.state.message = "Draw it 1/3" },
-                            remove: removeSelected) {}
                 }
             }
         }
-        .padding([.horizontal, .bottom], 24).padding(.top, 8)
     }
 
     private func stopTeaching() {
@@ -536,11 +775,16 @@ struct ShapeThumbnail: View {
         Canvas { context, size in
             let xs = points.map(\.x), ys = points.map(\.y)
             guard let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() else { return }
-            let span = max(x1 - x0, y1 - y0, 0.001), side = min(size.width, size.height) - 6
+            let span = max(x1 - x0, y1 - y0, 0.001), side = min(size.width, size.height) - 8
+            let mapped = points.map { CGPoint(x: size.width / 2 + ($0.x - (x0 + x1) / 2) / span * side,
+                                              y: size.height / 2 - ($0.y - (y0 + y1) / 2) / span * side) }
             var path = Path()
-            path.addLines(points.map { CGPoint(x: size.width / 2 + ($0.x - (x0 + x1) / 2) / span * side,
-                                               y: size.height / 2 - ($0.y - (y0 + y1) / 2) / span * side) })
+            path.addLines(mapped)
             context.stroke(path, with: .color(Theme.blue), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            if let start = mapped.first {
+                let dot = CGRect(x: start.x - 2.2, y: start.y - 2.2, width: 4.4, height: 4.4)
+                context.fill(Path(ellipseIn: dot), with: .color(.white))
+            }
         }
         .frame(width: 28, height: 28)
         .background(Theme.line, in: RoundedRectangle(cornerRadius: 6, style: .continuous))

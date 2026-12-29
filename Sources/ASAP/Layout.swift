@@ -21,8 +21,12 @@ struct Zone {
 enum TimerChoice: Equatable { case start(Int), less, more }
 
 enum Layout {
-    /// The button row inside the pad.
-    static let row: [ActionSpec] = [.previous, .playPause, .next, .screenDraw]
+    /// The default button row inside the pad.
+    static let defaultRow: [ActionSpec] = [.previous, .playPause, .next, .screenDraw]
+    static var row: [ActionSpec] {
+        guard let saved = Store.shared.config.buttonRow, !saved.isEmpty else { return defaultRow }
+        return saved
+    }
 
     static let zoom = 0.7       // Figma's sizes are too large on a real screen: the pad and the cards are drawn at this
     static let size = CGSize(width: 587, height: 484)                       // shelf, gap and pad, as drawn in Figma
@@ -32,11 +36,25 @@ enum Layout {
     static let rowY = 1 - 206.0 / 484                                       // the layout's buttons are between this and the shelf
     static let perPage = 4   // buttons on screen at once; the rest are a two-finger swipe away
 
-    // shortcut: the built-in tiles are fixed; make it a layout the user edits once someone wants other features there.
     static var widgets: [ActionSpec] = []   // the user's own, after the built-in ones
     static var chatAvailable = Assistant.available   // asked again each time the pad comes up
-    static var shelf: [ActionSpec] { builtIn.filter { $0 != .chat || chatAvailable } + widgets }
+    static var shelf: [ActionSpec] {
+        orderedShelf(order: Store.shared.config.shelfOrder, hidden: Store.shared.config.hiddenShelf)
+    }
     static let builtIn: [ActionSpec] = [.timer, .musicCards, .mirror, .miniGames, .presenterNotes, .screenshot, .cards, .breathe, .speed, .contacts, .aiLimits, .tasks, .serverMonitor, .pickColor, .chat]
+
+    /// All built-in tiles in the user's saved order (new ones appended), minus unavailable/hidden, followed by widgets.
+    static func fullShelfOrder(order: [ActionSpec]?, builtIn: [ActionSpec] = builtIn) -> [ActionSpec] {
+        var result: [ActionSpec] = []
+        for item in (order ?? []) where builtIn.contains(item) && !result.contains(item) { result.append(item) }
+        for item in builtIn where !result.contains(item) { result.append(item) }
+        return result
+    }
+
+    static func orderedShelf(order: [ActionSpec]?, hidden: [ActionSpec]?, builtIn: [ActionSpec] = builtIn, chatAvailable: Bool = chatAvailable, widgets: [ActionSpec] = widgets) -> [ActionSpec] {
+        let hiddenSet = Set(hidden ?? [])
+        return fullShelfOrder(order: order, builtIn: builtIn).filter { ($0 != .chat || chatAvailable) && !hiddenSet.contains($0) } + widgets
+    }
     // Five and a half tiles across: the cut one says there is more to scroll to.
     static let shelfTile = 98.5, shelfPitch = 107.5
     static var maxShelfScroll: Double { max(Double(shelf.count) * shelfPitch - (shelfPitch - shelfTile) - Double(size.width), 0) }

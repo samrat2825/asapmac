@@ -34,6 +34,7 @@ import SwiftUI
     var flip = 0.0            // degrees the pad is turned, for going between the cards and the form on their back
     // What a click or drag with the pointer does. Set by the Controller.
     @ObservationIgnored var press: (ActionSpec) -> Void = { _ in }
+    @ObservationIgnored var editLayout: () -> Void = {}
     @ObservationIgnored var slide: (Dial, Double) -> Void = { _, _ in }
     @ObservationIgnored var turn: (Int) -> Void = { _ in }
     @ObservationIgnored var pick: (TimerChoice) -> Void = { _ in }
@@ -131,6 +132,22 @@ struct PadView: View {
             FingerGlow(state: state)
             StrokeLine(points: state.stroke).stroke(Color.yellow, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             if let end = state.ending { StrokeEndView(end: end).id(end.id) }
+            // Edit Layout, in the draw area's bottom-right corner while locked. After the tiles, or the draw zone takes its clicks.
+            if state.locked && state.screen == nil && !state.timerMenu {
+                Button(action: state.editLayout) {
+                    HStack(spacing: 6) {
+                        SVGIcon(name: "settings-layout").frame(width: 12, height: 12)
+                        Text("Edit").font(Theme.font(12, .medium))
+                    }
+                    .foregroundStyle(Color(white: 0xE3 / 255))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Color.black.opacity(0.65), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color(white: 0x39 / 255), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .position(x: Layout.size.width - 140, y: Layout.size.height - 34)
+                .accessibilityLabel("Edit shelf and button row")
+            }
             ZStack {
                 if let m = state.message {
                     Text(m).font(Theme.font(17, .bold)).foregroundStyle(.white).id(m)
@@ -171,6 +188,10 @@ struct PadView: View {
                         if case .button(let a) = z.kind, CGRect(origin: .zero, size: z.frame.size).contains(v.location),
                            (0...Layout.size.width).contains(z.frame.minX + v.location.x) { state.press(a) }
                     })
+                // Double-click on a locked pad's button: the first click has already run it, the second undoes a toggle.
+                .simultaneousGesture(TapGesture(count: 2).onEnded {
+                    if state.locked, case .button = z.kind { state.editLayout() }
+                })
                 // The shelf's tiles arrive one just after another.
                 .offset(y: shelf && !here ? 12 : 0)
                 .animation(here && !still ? .smooth(duration: 0.22).delay(Double(max(i - 2, 0)) * 0.02) : nil, value: here)
