@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 /// The settings window: a sidebar of pages.
 struct SettingsView: View {
+    @Environment(\.accessibilityReduceMotion) private var still
     @Bindable var store = Store.shared
     let controller: Controller
     var usage: UsageSwitch?
@@ -22,7 +23,10 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             sidebar
             page.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .transition(.opacity)
         }
+        .animation(still ? nil : .smooth(duration: 0.22), value: sidebarHidden)
+        .animation(still ? nil : .easeInOut(duration: 0.16), value: tab)
         .padding(.top, 52)   // under the title bar
         .frame(minWidth: 860, maxWidth: .infinity, minHeight: 520, maxHeight: .infinity)
         .foregroundStyle(.white)
@@ -46,17 +50,17 @@ struct SettingsView: View {
     /// Open, icons and names. Closed, the icons alone, and the mascot opens it again.
     private var sidebar: some View {
         VStack(alignment: sidebarHidden ? .center : .leading, spacing: 18) {
-            if sidebarHidden {
-                Button { sidebarHidden = false } label: { SVGIcon(name: "settings-logo") }
-                    .buttonStyle(.plain).accessibilityLabel("Show sidebar").help("Show sidebar")
-            } else {
-                HStack {
-                    SVGIcon(name: "settings-wordmark").accessibilityElement().accessibilityLabel("ASAP")
-                    Spacer()
-                    Button { sidebarHidden = true } label: { SVGIcon(name: "settings-sidebar").contentShape(Rectangle()) }
-                        .buttonStyle(.plain).accessibilityLabel("Hide sidebar").help("Hide sidebar")
-                }
+            Button { sidebarHidden.toggle() } label: {
+                // The mascot occupies the first 40 points of the wordmark.
+                SVGIcon(name: "settings-wordmark")
+                    .fixedSize()
+                    .frame(width: sidebarHidden ? 40 : 109, height: 32, alignment: .leading)
+                    .clipped()
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(SettingsPressStyle())
+            .accessibilityLabel(sidebarHidden ? "Show sidebar" : "Hide sidebar")
+            .help(sidebarHidden ? "Show sidebar" : "Hide sidebar")
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(Self.pages, id: \.tag) { p in
                     item(p.title, p.icon, selected: tab == p.tag) { tab = p.tag }
@@ -81,14 +85,14 @@ struct SettingsView: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 SVGIcon(name: icon).frame(width: 16, height: 16)
-                if !sidebarHidden { Text(title).font(Theme.font(14, selected ? .medium : .regular)).foregroundStyle(selected ? .white : Theme.text) }
+                if !sidebarHidden { Text(title).lineLimit(1).font(Theme.font(14, selected ? .medium : .regular)).foregroundStyle(selected ? .white : Theme.text) }
             }
             .padding(.horizontal, inset).padding(.vertical, 6).frame(minHeight: sidebarHidden ? 28 : 33)
             .frame(maxWidth: sidebarHidden ? nil : .infinity, alignment: .leading)
             .background(selected ? Theme.line : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SettingsPressStyle())
         .accessibilityLabel(title).help(sidebarHidden ? title : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -137,7 +141,13 @@ struct GeneralTab: View {
                                     .frame(width: Mascot.size.width / 2, height: Mascot.size.height / 2)
                                     .accessibilityHidden(true)
                             }
-                            Dropdown(name: "Pet", selection: $mascot, options: Array(Mascot.allCases)) { $0.title }
+                            Dropdown(name: "Pet", selection: Binding(
+                                get: { mascot },
+                                set: { selected in
+                                    mascot = selected
+                                    selected.playSound()
+                                }
+                            ), options: Array(Mascot.allCases)) { $0.title }
                         }
                     }
                     SettingsDivider()
@@ -188,7 +198,7 @@ struct GeneralTab: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SettingsPressStyle())
     }
 
     private func note(_ text: String) -> some View {
@@ -341,7 +351,7 @@ struct ActionPicker: View {
             }
             .outlined()
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(SettingsPressStyle()).menuIndicator(.hidden).fixedSize()
     }
 
     private func item(_ a: ActionSpec) -> some View {

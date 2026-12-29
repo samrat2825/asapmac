@@ -8,19 +8,31 @@ enum Mascot: String, CaseIterable {
 
     var title: String { self == .asap ? "ASAP" : rawValue.capitalized }
 
-    /// What a single click gets out of it.
-    var voice: (words: String, pitch: Float) {
+    var greeting: String {
         switch self {
-        case .asap: ("Hi there!", 1.5)
-        case .dog: ("Woof woof!", 1.6)
-        case .fox: ("Yip yip!", 1.7)
-        case .rabbit: ("Squeak!", 2.0)
-        case .panda: ("Hmm!", 0.7)
-        case .frog: ("Ribbit!", 0.8)
-        case .duck: ("Quack!", 1.4)
-        case .penguin: ("Honk!", 1.1)
-        case .cat, .none: ("Meow!", 1.9)
+        case .asap: "Hi there!"
+        case .dog: "Woof woof!"
+        case .fox: "Yip yip!"
+        case .rabbit: "Squeak!"
+        case .panda: "Hmm!"
+        case .frog: "Ribbit!"
+        case .duck: "Quack!"
+        case .penguin: "Honk!"
+        case .cat: "Meow!"
+        case .none: ""
         }
+    }
+
+    // Retain one player so a new click replaces the previous sound.
+    private static var player: AVAudioPlayer?
+
+    func playSound() {
+        Self.player?.stop()
+        guard self != .none,
+              let url = Bundle.main.url(forResource: rawValue, withExtension: "wav", subdirectory: "PetSounds")
+        else { return }
+        Self.player = try? AVAudioPlayer(contentsOf: url)
+        Self.player?.play()
     }
 
     static let cell = 4.0                       // one sprite pixel, in `Layout.size`'s points
@@ -664,7 +676,6 @@ struct MascotView: View {
     @State private var clicks = 0
     @State private var counting: DispatchWorkItem?
     @Environment(\.accessibilityReduceMotion) private var still
-    private static let speaker = AVSpeechSynthesizer()
 
     var body: some View {
         if mascot != .none {
@@ -692,7 +703,7 @@ struct MascotView: View {
             .accessibilityAction { perform(.speak) }
             .overlay(alignment: .top) {
                 if saying {
-                    Text(mascot.voice.words).font(Theme.font(14, .bold)).foregroundStyle(.black)
+                    Text(mascot.greeting).font(Theme.font(14, .bold)).foregroundStyle(.black)
                         .padding(.horizontal, 8).padding(.vertical, 3).background(.white, in: Capsule()).fixedSize()
                         .offset(x: -28 * (still ? 1 : pet.facing), y: -20)    // over its back, clear of its head
                         .allowsHitTesting(false)
@@ -721,9 +732,6 @@ struct MascotView: View {
         guard still || what != .run else { return }
         saying = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { saying = false }
-        let say = AVSpeechUtterance(string: mascot.voice.words)
-        say.pitchMultiplier = mascot.voice.pitch
-        Self.speaker.stopSpeaking(at: .immediate)
-        Self.speaker.speak(say)
+        mascot.playSound()
     }
 }
