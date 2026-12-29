@@ -85,6 +85,25 @@ struct SettingsPage<Content: View>: View {
     }
 }
 
+/// Keep the hit area fixed while the label responds to a click.
+struct SettingsPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(SettingsPress(pressed: configuration.isPressed))
+    }
+}
+
+private struct SettingsPress: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var still
+    let pressed: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(pressed ? 0.72 : 1)
+            .scaleEffect(pressed && !still ? 0.98 : 1)
+            .animation(still ? nil : .smooth(duration: pressed ? 0.09 : 0.16), value: pressed)
+    }
+}
+
 struct SettingsButton: ButtonStyle {
     enum Kind { case outline, filled, primary }
     var kind = Kind.outline
@@ -105,13 +124,15 @@ struct SettingsButton: ButtonStyle {
                 .background(kind == .primary ? Theme.blue : kind == .filled ? Theme.line : .clear, in: shape)
                 .overlay(shape.strokeBorder(kind == .outline ? Theme.outline : .clear))
                 .contentShape(shape)
-                .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
+                .opacity(enabled ? 1 : 0.4)
+                .modifier(SettingsPress(pressed: configuration.isPressed))
         }
     }
 }
 
 /// The label, then the blue switch. Only the switch is clickable, so the label may hold its own buttons.
 struct SettingsSwitch: ToggleStyle {
+    @Environment(\.accessibilityReduceMotion) private var still
     let name: String    // read out by VoiceOver
 
     func makeBody(configuration: Configuration) -> some View {
@@ -120,10 +141,13 @@ struct SettingsSwitch: ToggleStyle {
             Spacer()
             Button { configuration.isOn.toggle() } label: {
                 Capsule().fill(configuration.isOn ? Theme.blue : Theme.outline).frame(width: 44, height: 24)
-                    .overlay(alignment: configuration.isOn ? .trailing : .leading) { Circle().fill(.white).padding(2) }
-                    .animation(.snappy(duration: 0.15), value: configuration.isOn)
+                    .overlay {
+                        Circle().fill(.white).frame(width: 20, height: 20)
+                            .offset(x: configuration.isOn ? 10 : -10)
+                    }
+                    .animation(still ? nil : .smooth(duration: 0.18), value: configuration.isOn)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SettingsPressStyle())
             .accessibilityLabel(name).accessibilityValue(configuration.isOn ? "On" : "Off").accessibilityAddTraits(.isToggle)
         }
     }
@@ -190,7 +214,7 @@ struct Dropdown<Value: Hashable>: View {
         } label: {
             DropdownLabel(title: title(selection), width: width)
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(SettingsPressStyle()).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel(name).accessibilityValue(title(selection))
     }
 }
@@ -206,7 +230,7 @@ struct PercentDropdown: View {
 
     var body: some View {
         Button { open.toggle() } label: { DropdownLabel(title: percent) }
-            .buttonStyle(.plain).accessibilityLabel(name).accessibilityValue(percent)
+            .buttonStyle(SettingsPressStyle()).accessibilityLabel(name).accessibilityValue(percent)
             .popover(isPresented: $open, arrowEdge: .bottom) {
                 Slider(value: $value, in: range).frame(width: 220).padding(16).accessibilityLabel(name)
             }

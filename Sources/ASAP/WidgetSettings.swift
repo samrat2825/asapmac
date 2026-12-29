@@ -64,6 +64,7 @@ struct WidgetEditor: View {
     @State private var pasted = ""
     @State private var parsed = ""       // what of the paste is already in the fields below
     @State private var request = WebRequest()
+    @Environment(\.accessibilityReduceMotion) private var reduceSettingsMotion
     @State private var details = false
     @State private var json: Any?
     @State private var fetched: WebRequest?
@@ -92,14 +93,14 @@ struct WidgetEditor: View {
                                 Menu { ForEach(Self.examples, id: \.name) { e in Button(e.name) { use(e) } } } label: {
                                     DropdownLabel(title: "Try an example", width: nil)
                                 }
-                                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                                .menuStyle(.button).buttonStyle(SettingsPressStyle()).menuIndicator(.hidden).fixedSize()
                                 Spacer()
                                 if busy { ProgressView().controlSize(.small) }
                                 Button("Get Data", action: getData).buttonStyle(SettingsButton(kind: .filled)).disabled(busy)
                             }
                             if let problem { Text(problem).font(Theme.font(14)).foregroundStyle(.red) }
                             SettingsDivider()
-                            Button { details.toggle() } label: {
+                            Button { withAnimation(reduceSettingsMotion ? nil : .smooth(duration: 0.18)) { details.toggle() } } label: {
                                 HStack(spacing: 8) {
                                     SVGIcon(name: "settings-chevron").rotationEffect(.degrees(details ? 0 : -90))
                                     Text("Fill in the details one by one").font(Theme.font(16, .medium))
@@ -107,7 +108,7 @@ struct WidgetEditor: View {
                                 }
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain).accessibilityValue(details ? "Expanded" : "Collapsed")
+                            .buttonStyle(SettingsPressStyle()).accessibilityValue(details ? "Expanded" : "Collapsed")
                             if details {
                                 SettingsRow(title: "Method") {
                                     Dropdown(name: "Method", selection: $request.method, options: Array(Set(["GET", "POST", "PUT", request.method])).sorted()) { $0 }
