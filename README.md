@@ -83,7 +83,7 @@ Click **My Tasks** on the shelf. Click a circle to mark a task done; done ones m
 
 ## AI Limits
 
-Click **AI Limits** to see how much of your subscriptions' limits is left, and when each resets. For Claude, ASAP asks the Claude Code installed on your Mac (`claude -p /usage`). With the ChatGPT app installed, a second row asks the `codex` tool inside it; those are the limits of its coding agent (Codex), as ChatGPT offers none for ordinary chats. Neither costs tokens. **Esc** closes the card.
+Click **AI Limits** to see how much of your subscriptions' limits is left, and when each resets. For Claude, ASAP asks the Claude Code installed on your Mac (`claude -p /usage`). With the ChatGPT app installed, a second row asks the `codex` tool inside it; those are the limits of its coding agent (Codex), as ChatGPT offers none for ordinary chats. With the Antigravity CLI (`agy`) installed, a Gemini row asks `agy usage --json`. None of them cost tokens. **Esc** closes the card.
 
 ## Widgets
 

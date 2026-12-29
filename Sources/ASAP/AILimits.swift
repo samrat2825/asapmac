@@ -22,7 +22,8 @@ private struct Pulse: ViewModifier {
 }
 
 /// What is left of the subscriptions' limits, on a card under the notch. Claude's from Claude Code's own `/usage`,
-/// ChatGPT's from the `codex` tool inside its app. Neither asks a model, so looking costs nothing.
+/// ChatGPT's from the `codex` tool inside its app, and Gemini's from Antigravity's `agy usage --json`. None ask a model,
+/// so looking costs nothing.
 // shortcut: ChatGPT reports the limits of its coding agent (Codex); it offers none for ordinary chats.
 @Observable final class AILimits {
     struct Window: Equatable { let left: Int; let resets: Date? }
@@ -32,11 +33,15 @@ private struct Pulse: ViewModifier {
     private(set) var open = false
     private(set) var state = State.loading
     private(set) var chatGPT = State.loading
+    private(set) var gemini = State.loading
     @ObservationIgnored private var process: Process?
     @ObservationIgnored private var codex: Process?
+    @ObservationIgnored private var agy: Process?
     @ObservationIgnored let codexPath = AILimits.findCodex()      // nil: no ChatGPT row
+    @ObservationIgnored let agyPath = AILimits.findAgy()          // nil: no Gemini row
     @ObservationIgnored private lazy var card = NotchPanel(size: CGSize(width: 455, height: height), drop: 16, fitted: true)
-    var height: CGFloat { codexPath == nil ? 151 : 210 }   // as in Figma
+    var height: CGFloat { 151 + CGFloat((codexPath != nil ? 1 : 0) + (agyPath != nil ? 1 : 0)) * 59 }   // as in Figma
+    var isLoading: Bool { state == .loading || (codexPath != nil && chatGPT == .loading) || (agyPath != nil && gemini == .loading) }
 
     func toggle() {
         if open { close(); return }
@@ -58,6 +63,7 @@ private struct Pulse: ViewModifier {
     func refresh() {
         stop()
         refreshChatGPT()
+        refreshGemini()
         state = .loading
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         // An app started from Finder has next to no PATH, so look where the installers put it.
@@ -157,6 +163,75 @@ private struct Pulse: ViewModifier {
         process = nil
         codex?.terminate()
         codex = nil
+        agy?.terminate()
+        agy = nil
+    }
+
+    private static func findAgy() -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let places = ["\(home)/.local/bin/agy", "/opt/homebrew/bin/agy", "/usr/local/bin/agy"]
+        return places.first(where: FileManager.default.isExecutableFile)
+    }
+
+    private func refreshGemini() {
+        guard let agyPath else { return }
+        gemini = .loading
+        let p = Process(), pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: agyPath)
+        p.arguments = ["usage", "--json"]
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "\((agyPath as NSString).deletingLastPathComponent):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+        p.environment = env
+        p.currentDirectoryURL = FileManager.default.temporaryDirectory
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { gemini = .failed("Couldn’t start Antigravity CLI"); return }
+        agy = p
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { if p.isRunning { p.terminate() } }
+        DispatchQueue.global().async { [weak self] in
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            DispatchQueue.main.async {
+                guard let self, self.agy === p else { return }
+                self.agy = nil
+                self.gemini = Self.geminiLimits(from: data).map(State.loaded) ?? .failed("Sign in to Antigravity to see Gemini limits")
+            }
+        }
+    }
+
+    static func geminiLimits(from data: Data) -> Limits? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let groups = ((json["command"] as? [String: Any])?["data"] as? [String: Any])?["groups"] as? [[String: Any]]
+            ?? json["groups"] as? [[String: Any]]
+        guard let groups,
+              let group = groups.first(where: { ($0["name"] as? String)?.localizedCaseInsensitiveContains("gemini") == true }) ?? groups.first,
+              let buckets = group["buckets"] as? [[String: Any]] else { return nil }
+        var session: Window?
+        var week: Window?
+        for b in buckets {
+            let resets = (b["reset_time"] as? String).flatMap(isoDate)
+            // Proto3 JSON omits 0.0; treat a bucket with a reset_time and no remaining_fraction as exhausted.
+            guard let fraction = (b["remaining_fraction"] as? NSNumber)?.doubleValue ?? (resets != nil ? 0.0 : nil) else { continue }
+            let w = Window(left: max(min(Int((fraction * 100).rounded()), 100), 0), resets: resets)
+            let windowName = (b["window"] as? String ?? "").lowercased()
+            let bucketId = (b["id"] as? String ?? "").lowercased()
+            let isWeek = windowName == "weekly" || bucketId.contains("weekly")
+            if isWeek {
+                if week == nil || w.left < week!.left { week = w }
+            } else if session == nil || w.left < session!.left {
+                session = w
+            }
+        }
+        return session == nil && week == nil ? nil : Limits(session: session, week: week)
+    }
+
+    private static func isoDate(_ text: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: text) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: text)
     }
 
     static func parse(_ text: String, now: Date = Date()) -> Limits? {
@@ -203,7 +278,7 @@ struct AILimitsView: View {
                 Spacer()
                 Button { model.refresh() } label: { SVGIcon(name: "ai-refresh").frame(width: 20, height: 20).contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityLabel("Refresh")
-                    .disabled(model.state == .loading).opacity(model.state == .loading ? 0.3 : 1)
+                    .disabled(model.isLoading).opacity(model.isLoading ? 0.3 : 1)
             }
             .frame(height: 20)
             VStack(spacing: 0) {
@@ -218,6 +293,10 @@ struct AILimitsView: View {
                 if model.codexPath != nil {
                     Self.track.frame(height: 1).padding(.horizontal, 16).frame(height: 19)
                     row("ChatGPT", "ai-chatgpt", .medium, model.chatGPT)
+                }
+                if model.agyPath != nil {
+                    Self.track.frame(height: 1).padding(.horizontal, 16).frame(height: 19)
+                    row("Gemini", "ai-gemini", .medium, model.gemini)
                 }
             }
             .padding(.top, 10).padding(.bottom, 9)

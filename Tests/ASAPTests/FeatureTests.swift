@@ -38,7 +38,7 @@ final class FeatureTests: XCTestCase {
 
     func testLogosLoad() {
         let folder = URL(fileURLWithPath: #filePath).appending(path: "../../../Assets/icons").standardized
-        for name in ["ai-claude", "ai-chatgpt", "card-chip", "card-amex"] { XCTAssertNotNil(Icons.logo(name, in: folder), name) }
+        for name in ["ai-claude", "ai-chatgpt", "ai-gemini", "card-chip", "card-amex"] { XCTAssertNotNil(Icons.logo(name, in: folder), name) }
     }
 
     func testCardStackPlaces() {
@@ -299,6 +299,15 @@ final class FeatureTests: XCTestCase {
         let line = #"{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":12.4,"windowDurationMins":300,"resetsAt":100},"secondary":{"usedPercent":40,"windowDurationMins":43200}}}}"#
         XCTAssertEqual(AILimits.reply(Data(line.utf8))?.limits, AILimits.Limits(session: AILimits.Window(left: 88, resets: Date(timeIntervalSince1970: 100)), week: AILimits.Window(left: 60, resets: nil)))
         XCTAssertNotNil(AILimits.reply(Data(#"{"id":1,"error":{"code":-1}}"#.utf8)))
+    }
+
+    func testGeminiLimits() {
+        XCTAssertNil(AILimits.geminiLimits(from: Data(#"{"command":{"data":{"groups":[]}}}"#.utf8)))
+        let body = #"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.64057,"reset_time":"2027-01-05T06:48:03Z"}]}]}}}"#
+        let expectedReset = ISO8601DateFormatter().date(from: "2027-01-05T06:48:03Z")
+        XCTAssertEqual(AILimits.geminiLimits(from: Data(body.utf8)), AILimits.Limits(session: nil, week: AILimits.Window(left: 64, resets: expectedReset)))
+        let both = #"{"groups":[{"name":"Gemini Models","buckets":[{"id":"gemini-5h","window":"5h","remaining_fraction":0.82,"reset_time":"2027-01-05T06:48:03Z"},{"id":"gemini-weekly","window":"weekly","reset_time":"2027-01-05T06:48:03Z"}]}]}"#
+        XCTAssertEqual(AILimits.geminiLimits(from: Data(both.utf8)), AILimits.Limits(session: AILimits.Window(left: 82, resets: expectedReset), week: AILimits.Window(left: 0, resets: expectedReset)))
     }
 
 }
