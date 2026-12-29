@@ -128,7 +128,7 @@ struct GeneralTab: View {
             }
             SettingsSection(title: "Appearance") {
                 SettingsCard {
-                    SettingsRow(title: "Pet") {
+                    SettingsRow(title: "Pets") {
                         HStack(spacing: 12) {
                             if mascot != .none {   // as it looks idle on the pad, at half size
                                 Canvas { context, _ in mascot.draw(.sit, in: context) }
@@ -137,7 +137,13 @@ struct GeneralTab: View {
                                     .frame(width: Mascot.size.width / 2, height: Mascot.size.height / 2)
                                     .accessibilityHidden(true)
                             }
-                            Dropdown(name: "Pet", selection: $mascot, options: Array(Mascot.allCases)) { $0.title }
+                            Dropdown(name: "Pets", selection: Binding(
+                                get: { mascot },
+                                set: { selected in
+                                    mascot = selected
+                                    selected.playSound()
+                                }
+                            ), options: Array(Mascot.allCases)) { $0.title }
                         }
                     }
                     SettingsDivider()
