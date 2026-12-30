@@ -4,13 +4,14 @@ Hold a key, and your Mac's trackpad becomes a control pad. Let go, and it's a tr
 
 While the key is held (Right ⌘ by default; change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn), a translucent pad appears on screen mirroring your trackpad:
 
-- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, ASAP Run, Deck Notes and Screenshot. Scroll it sideways with two fingers (on the button row while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits, My Tasks, Snippets, My Servers, Color Picker and ASAP Chat, followed by your own [widgets](#widgets). The outline is your whole trackpad and the shelf sits outside it, so a finger never lands on a shelf tile: with the key held, move the pointer with a finger in the middle of the pad and click. The ASAP mascot lives on it; pick a pixel-art cat, dog, fox, rabbit, panda, frog, duck, penguin or none instead, under Settings → General → Pet. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw (ASAP leans in), three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
+- **Buttons** (the row along the top of the pad): press the trackpad on one, or double-tap it. Play / Pause (also a two-finger tap) opens the music cards too.
+- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, ASAP Run, Deck Notes and Screenshot. Scroll it with two fingers (sideways only on a locked pad while the pointer is elsewhere; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits, My Tasks, Snippets, My Servers, Color Picker and ASAP Chat, followed by your own [widgets](#widgets). The outline is your whole trackpad and the shelf sits outside it, so a finger never lands on a shelf tile: with the key held, move the pointer with a finger in the middle of the pad and click. The ASAP mascot lives on it; pick a pixel-art cat, dog, fox, rabbit, panda, frog, duck, penguin or none instead, under Settings → General → Pet. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw (ASAP leans in), three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
 
 A feature that takes the pad's place (ASAP Run, Breathing, Deck Notes, Cards, Favorites, My Tasks, Snippets) is on the back of it: the pad flips over, and flips back when you close it.
 - **Left edge**: brightness slider. Slide a finger up or down.
 - **Right edge**: volume slider.
 - **Button row** (inside the pad): Previous, Play / Pause, Next and Draw; the first three go to Spotify whenever it is running, otherwise to whatever is playing.
-- **Gesture trackpad**: press Right ⌘ + Right ⌥ (change it in **Settings → Gestures**) and the whole trackpad is for shapes until you press **Esc**. Draw one with one finger and it runs an action. It starts with S (draw on screen), O (mirror), ✓ (tasks), △ (timer), C (pick a color) and Z (chat, or mini games); change them or teach your own in Settings.
+- **Gesture trackpad**: press Right ⌘ + Right ⌥ (change it in **Settings → Gestures**) and the whole trackpad is for shapes until you press **Esc**. Draw one with one finger and it runs an action, or swipe two fingers: up opens Safari, down Notes, left Calendar, right Finder (change them in **Settings → Gestures**). It starts with S (draw on screen), O (mirror), ✓ (tasks), △ (timer), C (pick a color) and Z (chat, or mini games); change them or teach your own in Settings.
 - **Snippets**: text ASAP pastes for you, from the searchable Snippets tile on the pad (give it a shape under Settings → Gestures) or a button. Press **Right ⌘ + Right ⌥ + S** to open the list (change it under Settings → General), and add or edit them there. Your clipboard is put back afterwards. Snippets are saved as plain text, so keep passwords out of them.
 
 Free, open source (MIT), no account needed, no tracking.
@@ -33,7 +34,7 @@ The pictures are rendered from the app's own views by `scripts/mockups.sh`.
 
 - **General**: the hold key, the Snippets shortcut, pet, placement (left, centre, right), size, opacity, launch at login, the widgets folder and anonymous usage sharing. Double-tap the hold key or press **⌃⌥L** to lock the pad on; again to release. The pad's outline is dashed while unlocked and solid while locked. A locked pad can also be clicked and its sliders dragged with the pointer; clicks outside it pass through.
 - **Layout**: reorder or hide the shelf's tiles, and choose the four buttons inside the pad.
-- **Gestures**: the gesture trackpad's shortcut and the shapes it recognizes. Teach a new one by drawing it three times.
+- **Gestures**: the gesture trackpad's shortcut, its two-finger swipes and the shapes it recognizes. Teach a new one by drawing it three times.
 - **Widgets**: your own numbers and graphs for the shelf; see [Widgets](#widgets).
 
 Settings are saved in `~/Library/Application Support/MacPad/config.json`.
@@ -131,7 +132,7 @@ Click **Deck Notes** on the shelf: the pad flips over and stays up, also while y
 
 Click **Music Cards** on the shelf; while a song is playing they also open by themselves when the pad does. Spotify is opened in the background if it is not running. The cover of the song Spotify is playing appears under the notch, with the songs before and after it. While holding the key:
 
-- **Two fingers, left or right** on the middle pad: next or previous song. This works with the cards closed too, while Spotify is running; the shelf then scrolls with two fingers on the button row.
+- **Tap two fingers** on the middle pad: play or pause. Moving two fingers scrolls the shelf; change songs with the Previous and Next buttons or by clicking a card.
 - **Hold one finger still** on the middle pad: keeps skipping forward until you lift it.
 
 Letting go of the key closes the cards. ASAP controls the Spotify app on your Mac, so macOS asks once for permission. If the card says to allow it, turn Spotify on for ASAP under System Settings → Privacy & Security → Automation.

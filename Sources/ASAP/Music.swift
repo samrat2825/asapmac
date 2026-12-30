@@ -191,11 +191,6 @@ import SwiftUI
     }
 
     /// One song on (1) or back (-1).
-    func finishScrub() {
-        if let system { system.send("play") }
-        else if allowed && running && !playing { tell("play") }
-    }
-
     func step(_ d: Int) {
         if let system {
             skip = (d, false)
@@ -314,9 +309,9 @@ struct MusicView: View {
                     .frame(width: 242, alignment: .leading)
             }
         }
-        .font(Theme.font(15, .medium))
+        .font(Theme.font(12, .medium))
         .foregroundStyle(.white)
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.horizontal, 10).padding(.vertical, 4)
         .background(.black, in: Capsule())
         .frame(maxWidth: 416)
     }
@@ -353,6 +348,7 @@ struct MusicView: View {
 }
 
 private struct SongTicker: View {
+    static let width: CGFloat = 160
     let track: Track
     let playing: Bool
     @Environment(\.accessibilityReduceMotion) private var still
@@ -368,7 +364,7 @@ private struct SongTicker: View {
         let moving = playing && !still
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !moving)) { tick in
             let elapsed = accumulated + (moving ? max(0, tick.date.timeIntervalSince(start)) : 0)
-            let period = max(width + 36, 242)
+            let period = max(width + 36, Self.width)
             let shift = (CGFloat(elapsed) * 28).truncatingRemainder(dividingBy: period)
             if still {
                 label.lineLimit(1)
@@ -383,7 +379,7 @@ private struct SongTicker: View {
                 .offset(x: -shift)
             }
         }
-        .frame(width: 242, height: 24, alignment: .leading)
+        .frame(width: Self.width, height: 18, alignment: .leading)
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)

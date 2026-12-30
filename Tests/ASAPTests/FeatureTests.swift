@@ -346,12 +346,13 @@ final class FeatureTests: XCTestCase {
     func testStarterGesturesAreDistinctAndHaveNoShutDown() {
         let withChat = Gesture.starters(chatAvailable: true)
         let withoutChat = Gesture.starters(chatAvailable: false)
-        XCTAssertEqual(withChat.count, 6)
+        XCTAssertEqual(withChat.count, 10)
+        XCTAssertEqual(withChat.compactMap(\.swipe), SwipeWay.allCases)
         XCTAssertFalse(withChat.contains { $0.action == .shutDown })
         XCTAssertTrue(withChat.contains { $0.action == .chat })
         XCTAssertTrue(withoutChat.contains { $0.action == .miniGames })
         let templates = Shapes.templates(withChat)
-        for starter in withChat {
+        for starter in withChat where starter.swipe == nil {
             let hit = Shapes.recognize(starter.samples[0], templates: templates)
             XCTAssertEqual(hit?.template.name, starter.name)
             XCTAssertGreaterThanOrEqual(hit?.score ?? 0, Shapes.minScore)

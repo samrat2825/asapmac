@@ -22,7 +22,7 @@ import SwiftUI
         case .lock: "Tap \(key) twice. I'll stay."
         case .slide: "Slide an edge up or down."
         case .click: "Press a button right down."
-        case .scroll: "Swipe along the top."
+        case .scroll: "Swipe anywhere on the pad."
         case .gesture: "Now draw me a big O."
         case nil: "You're a natural!"
         }
@@ -332,8 +332,8 @@ struct WelcomeView: View {
         case .hold: ("Hold \(key)", "The pad appears on screen.")
         case .lock: ("Tap \(key) twice", "The pad stays up on its own. Tap twice again to release it.")
         case .slide: ("Slide a finger up or down an edge", "Left is brightness, right is volume.")
-        case .click: ("Press down on a button", "A touch alone does nothing. Esc closes what opens.")
-        case .scroll: ("Swipe two fingers sideways along the top", "There are more features on the shelf.")
+        case .click: ("Press down on a button", "Or double-tap it. Esc closes what opens.")
+        case .scroll: ("Swipe two fingers sideways anywhere on the pad", "There are more features on the shelf.")
         case .gesture: ("Press \(gestureKey) and draw an O", "An O opens Mirror. Esc exits.")
         }
         return Button { model.picked = item } label: {

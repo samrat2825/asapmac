@@ -639,7 +639,7 @@ struct GesturesTab: View {
     }
 
     private func hasStarter(_ starter: Gesture) -> Bool {
-        store.config.gestures.contains { $0.name == starter.name && $0.samples == starter.samples }
+        store.config.gestures.contains { $0.name == starter.name && $0.samples == starter.samples && $0.swipe == starter.swipe }
     }
 
     var body: some View {
@@ -655,7 +655,7 @@ struct GesturesTab: View {
             SettingsSection(title: "Gestures") {
                 SettingsCard {
                     HStack {
-                        Text("Shapes drawn on the gesture trackpad, and what each one does. Start at the white dot.")
+                        Text("Shapes and two-finger swipes on the gesture trackpad, and what each one does. Start a shape at the white dot.")
                             .font(Theme.font(12)).foregroundStyle(Theme.detail)
                         Spacer()
                         if controller.state.recording == nil {
@@ -697,7 +697,7 @@ struct GesturesTab: View {
                         ForEach($store.config.gestures) { $g in
                             SettingsDivider()
                             HStack(spacing: 12) {
-                                ShapeThumbnail(points: g.samples.first ?? [])
+                                ShapeThumbnail(points: g.samples.first ?? [], swipe: g.swipe)
                                 Text(g.name).font(Theme.font(16, .medium))
                                 Spacer()
                                 ActionPicker(action: $g.action, singleSnippets: false)
@@ -719,7 +719,7 @@ struct GesturesTab: View {
                     ForEach(Gesture.starters()) { starter in
                         SettingsDivider()
                         HStack(spacing: 12) {
-                            ShapeThumbnail(points: starter.samples.first ?? [])
+                            ShapeThumbnail(points: starter.samples.first ?? [], swipe: starter.swipe)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(starter.name).font(Theme.font(16, .medium))
                                 Text(starter.action.title).font(Theme.font(12)).foregroundStyle(Theme.dim)
@@ -729,7 +729,7 @@ struct GesturesTab: View {
                                 Text("Added").font(Theme.font(14)).foregroundStyle(Theme.dim).padding(.horizontal, 12)
                             } else {
                                 Button("Add") {
-                                    store.config.gestures.append(Gesture(name: starter.name, action: starter.action, samples: starter.samples))
+                                    store.config.gestures.append(Gesture(name: starter.name, action: starter.action, samples: starter.samples, swipe: starter.swipe))
                                 }
                                 .buttonStyle(SettingsButton(kind: .filled, size: 14))
                             }
@@ -761,6 +761,7 @@ extension View {
 /// A taught shape drawn small. Points have y up, like the trackpad.
 struct ShapeThumbnail: View {
     let points: [CGPoint]
+    var swipe: SwipeWay?
 
     var body: some View {
         Canvas { context, size in
@@ -778,6 +779,7 @@ struct ShapeThumbnail: View {
             }
         }
         .frame(width: 28, height: 28)
+        .overlay { if let swipe { Image(systemName: "arrow.\(swipe.rawValue)").foregroundStyle(Theme.blue) } }
         .background(Theme.line, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .accessibilityHidden(true)
     }

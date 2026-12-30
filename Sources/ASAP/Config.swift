@@ -12,6 +12,7 @@ struct Config: Codable {
     var gestures: [Gesture] = Gesture.starters()
     var addedShutDown: Bool?   // legacy key kept so existing configs decode cleanly
     var addedStarters: Bool?   // starter shapes added once for existing configs; deleting them sticks
+    var addedSwipes: Bool?     // the same for the two-finger swipes, which came later
     var snippets: [Snippet] = []
     var snippetShortcut: Shortcut?   // nil = Shortcut.snippets
     var settingsShortcut: Shortcut?  // nil = Shortcut.settings
@@ -109,6 +110,7 @@ struct Gesture: Codable, Identifiable {
     var name: String
     var action: ActionSpec
     var samples: [[CGPoint]]
+    var swipe: SwipeWay?   // two fingers swiped this way instead of a drawn shape; `samples` is then empty
 
     static let z = Gesture(name: "Z", action: .undo, samples: [[CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0)]])
 
@@ -133,7 +135,11 @@ struct Gesture: Codable, Identifiable {
         return CGPoint(x: 0.55 + 0.45 * cos(a), y: 0.5 + 0.45 * sin(a))
     }
 
-    /// The shapes a new config starts with (distinct topologies under $1 rotation normalization).
+    private static func swipe(_ way: SwipeWay, _ app: String) -> Gesture {
+        Gesture(name: "Two fingers \(way.rawValue)", action: .openApp(app), samples: [], swipe: way)
+    }
+
+    /// The shapes and swipes a new config starts with (distinct topologies under $1 rotation normalization).
     static func starters(chatAvailable: Bool = Assistant.available) -> [Gesture] {
         [
             Gesture(name: "S", action: .screenDraw, samples: s.samples),
@@ -142,6 +148,10 @@ struct Gesture: Codable, Identifiable {
             Gesture(name: "△", action: .timer, samples: [triangle]),
             Gesture(name: "C", action: .pickColor, samples: [arcC]),
             Gesture(name: "Z", action: chatAvailable ? .chat : .miniGames, samples: z.samples),
+            swipe(.up, "com.apple.Safari"),
+            swipe(.down, "com.apple.Notes"),
+            swipe(.left, "com.apple.iCal"),
+            swipe(.right, "com.apple.finder"),
         ]
     }
 }
@@ -276,6 +286,12 @@ enum ActionSpec: Codable, Hashable {
                 config.gestures.append(starter)
             }
             config.addedStarters = true
+        }
+        if config.addedSwipes == nil {
+            for starter in Gesture.starters() where starter.swipe != nil && !config.gestures.contains(where: { $0.swipe == starter.swipe }) {
+                config.gestures.append(starter)
+            }
+            config.addedSwipes = true
         }
     }
 

@@ -222,12 +222,12 @@ private struct GestureSurface: View {
             .frame(width: 580, height: 380, alignment: .top)
             .frame(maxHeight: .infinity)
             .offset(x: 3.5, y: 0.5)
-            Text("Draw gesture to do action").font(Theme.font(12)).foregroundStyle(Color(white: 2.0 / 3)).frame(height: 18).padding(.bottom, 19)
+            Text("Draw a shape or swipe two fingers").font(Theme.font(12)).foregroundStyle(Color(white: 2.0 / 3)).frame(height: 18).padding(.bottom, 19)
         }
         .clipShape(Self.shape)
         .overlay(Self.shape.strokeBorder(Color(white: 91.0 / 255), lineWidth: 1.5))
         .accessibilityElement()
-        .accessibilityLabel("Gesture trackpad. Draw a gesture to do an action.")
+        .accessibilityLabel("Gesture trackpad. Draw a gesture or swipe two fingers to do an action.")
     }
 }
 
@@ -582,6 +582,12 @@ final class Overlay {
         let pad = NSRect(x: f.minX + Self.margin * s, y: f.minY, width: Layout.size.width * s, height: Layout.size.height * s)
         let perch = NSRect(x: pad.minX, y: pad.maxY, width: pad.width, height: Mascot.size.height * s)   // the mascot, above the shelf
         return panel.isVisible && (pad.contains(p) || perch.contains(p) || (state.timerMenu && list.contains(p)))
+    }
+
+    /// Is this screen point over the dashed box that stands for the trackpad?
+    func boxContains(_ p: NSPoint) -> Bool {
+        let f = panel.frame, s = state.scale
+        return panel.isVisible && NSRect(x: f.minX + Self.margin * s, y: f.minY, width: Layout.size.width * s, height: Layout.box.height * s).contains(p)
     }
 
     /// Is this screen point over the shelf, where a scroll moves it?

@@ -32,7 +32,6 @@ final class Controller {
     private var gesture = MusicGesture()     // fingers on the middle pad while the cards are open
     private var holdTimer: Timer?
     private var pair = MusicSwipe()
-    private var repeated = false
     private lazy var overlay = Overlay(state: state)
     private lazy var screenDraw = ScreenDraw()
     private(set) var drawing = false
@@ -61,8 +60,15 @@ final class Controller {
     private var swipeFrom: Double?           // two fingers on the button row: where they started
     private var swiped = false               // one page per swipe
     private var scrolling = false            // two fingers are scrolling the shelf
-    private var scrollFrom: [Int32: Double] = [:]   // where each finger was when the second one joined
-    private var scrollX = 0.0
+    private var scrollFrom: [Int32: CGPoint] = [:]  // where each finger was when the second one joined
+    private var scrollAt = CGPoint.zero
+    private var scrollVertical = false       // the way a scroll started is its way until the fingers lift
+    private var doubleTap = DoubleTap()
+    private var landed: [Int32: (at: CGPoint, time: Double)] = [:]
+    private var crowded = false              // a second finger joined: lifting them is not a tap
+    private var fingerSwipe = FingerSwipe()  // two fingers on the gesture trackpad
+    private var clicksUntil = Date.distantPast     // the system's tap-to-click of a tap the pad took
+    private var momentumUntil = Date.distantPast   // what coasts on after a swipe that opened something
     private var scrollIDs: Set<Int32> = []
     private var stretchBack: Timer?          // lets go of the shelf after it is pulled past an end
     private var scrollWay = 1.0              // the way the fingers last moved the row, for the coasting after them
@@ -213,11 +219,12 @@ final class Controller {
         }
         // Its "Esc to exit" can be clicked; every other click with a finger down is a stroke's and goes nowhere.
         if gesturing, type == .leftMouseDown || type == .leftMouseUp, overlay.contains(NSEvent.mouseLocation) { return Unmanaged.passUnretained(event) }
+        if type == .leftMouseDown || type == .leftMouseUp, keyHeld, !fingersDown, Date() < clicksUntil { return nil }
         if type == .leftMouseDown, keyHeld, pressTile() { return nil }   // before drawing, so a click on Draw turns it off again
         if drawing, let r = handleDrawing(type, event) { return r }
         if type == .scrollWheel, scroll(event) { return nil }
         // What coasts on after a swipe on the pad is not for the app underneath.
-        if type == .scrollWheel, keyHeld, event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 { return nil }
+        if type == .scrollWheel, keyHeld || Date() < momentumUntil, event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 { return nil }
         if type == .keyDown, !recording {
             // A key pressed while the gesture keys are still down is a shortcut: the trackpad they opened gets out of its way. Esc is below.
             if gesturing, heldMode == .gesture, event.getIntegerValueField(.keyboardEventKeycode) != 53 { closeGesture() }
@@ -279,7 +286,7 @@ final class Controller {
         }
         // Only while the key is physically held: a locked pad lets clicks and scrolls through.
         // A page swipe, or one through the cards or favorites, must not scroll the app underneath either.
-        return ((keyHeld || gesturing) && fingersDown) || ((swipeFrom != nil || (keyHeld && music.open) || state.screen == .cards || state.screen == .contacts) && type == .scrollWheel) ? nil : Unmanaged.passUnretained(event)
+        return ((keyHeld || gesturing) && fingersDown) || (scrolling && type == .scrollWheel) || ((swipeFrom != nil || (keyHeld && music.open) || state.screen == .cards || state.screen == .contacts) && type == .scrollWheel) ? nil : Unmanaged.passUnretained(event)
     }
 
     /// The trackpad was clicked with one finger on a button: that opens it. Touching and lifting does not.
@@ -288,20 +295,24 @@ final class Controller {
               let zone = Layout.clicked(in: zones, fingers: active.compactMap { id, landed in at[id].map { (landed, $0) } }),
               case .button(let a) = zones[zone].kind else { return false }
         dropTouches()
+        doubleTap = DoubleTap()
         pressed = true
         onTried?(.click)
         DispatchQueue.main.async { [weak self] in self?.run(a) }   // the event tap must not wait for it
         return true
     }
 
-    /// True when the scroll was the shelf's: the pointer is on it, or it is the coasting after a finger scroll.
+    /// True when the scroll was the shelf's: the pointer is on it (anywhere on a locked pad), or it is the coasting after a finger scroll.
     private func scroll(_ event: CGEvent) -> Bool {
-        if keyHeld, event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0, Date().timeIntervalSince(lastScroll) < 0.5 {
-            scrollShelf(by: scrollWay * abs(event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2)) / state.scale)
+        if keyHeld || locked, event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0, Date().timeIntervalSince(lastScroll) < 0.5 {
+            let x = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2), y = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
+            scrollShelf(by: scrollWay * max(abs(x), abs(y)) / state.scale)
             lastScroll = Date()
             return true
         }
-        guard !(keyHeld && fingersDown), overlay.shelfContains(NSEvent.mouseLocation) else { return false }
+        let m = NSEvent.mouseLocation
+        let onPad = locked && !keyHeld && !gesturing && !state.busy && swipeFrom == nil && overlay.boxContains(m)
+        guard !(keyHeld && fingersDown), onPad || overlay.shelfContains(m) else { return false }
         // A mouse wheel only turns one way: either direction moves the row.
         let x = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2), y = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
         scrollShelf(by: -(abs(x) > abs(y) ? x : y) / state.scale)
@@ -321,8 +332,8 @@ final class Controller {
         if to != state.shelfScroll { state.shelfScroll = to; refreshZones(); onTried?(.scroll) }
     }
 
-    /// Two fingers moving sideways together scroll the shelf, wherever they are but the button row, which has its own pages.
-    /// Only with the hold key down, so scrolling in an app under a locked pad leaves it alone. True while it has the touches.
+    /// Two fingers moving together, sideways or up and down, scroll the shelf, wherever they are but a button row with pages.
+    /// On a locked pad with the pointer elsewhere only a sideways scroll is the shelf's: up and down stays the app's. True while it has the touches.
     private func scrollGesture(_ down: [Touch]) -> Bool {
         if down.isEmpty {
             let was = scrolling
@@ -331,26 +342,37 @@ final class Controller {
             if was && zonesStale { refreshZones() }
             return was
         }
-        guard keyHeld, down.count >= 2 else { if down.count < 2 { scrollFrom = [:] }; return scrolling }
-        let x = down.reduce(0) { $0 + Double($1.x) } / Double(down.count)
+        guard keyHeld || locked, down.count >= 2 else { if down.count < 2 { scrollFrom = [:] }; return scrolling }
+        let at = CGPoint(x: down.reduce(0) { $0 + Double($1.x) } / Double(down.count), y: down.reduce(0) { $0 + Double($1.y) } / Double(down.count))
+        // Sideways, or else up and down: fingers moving down move the row as fingers moving right do.
+        func along(_ from: CGPoint, _ to: CGPoint) -> Double { scrollVertical ? from.y - to.y : to.x - from.x }
         if !scrolling {
-            for t in down where scrollFrom[t.id] == nil { scrollFrom[t.id] = Double(t.x) }
+            for t in down where scrollFrom[t.id] == nil { scrollFrom[t.id] = CGPoint(x: Double(t.x), y: Double(t.y)) }
+            let way = down.reduce(CGPoint.zero) { sum, t in
+                let from = scrollFrom[t.id] ?? .zero
+                return CGPoint(x: sum.x + abs(Double(t.x) - from.x), y: sum.y + abs(Double(t.y) - from.y))
+            }
+            scrollVertical = way.y > way.x
+            if !keyHeld && scrollVertical { return false }
             // Both have to move: a resting thumb beside a pointing finger is not a scroll.
-            let moved = down.map { Double($0.x) - (scrollFrom[$0.id] ?? Double($0.x)) }
+            let moved = down.map { t in
+                let p = CGPoint(x: Double(t.x), y: Double(t.y))
+                return along(scrollFrom[t.id] ?? p, p)
+            }
             guard moved.allSatisfy({ $0 > 0.02 }) || moved.allSatisfy({ $0 < -0.02 }) else { return false }
             scrolling = true
-            scrollX = x
+            scrollAt = at
             scrollIDs = Set(down.map(\.id))
             dropTouches()
             return true
         }
         // A finger joining or leaving moves the average, not the hand.
         let ids = Set(down.map(\.id))
-        if ids != scrollIDs { scrollIDs = ids; scrollX = x; return true }
-        let points = (scrollX - x) * 900   // the row follows the fingers
+        if ids != scrollIDs { scrollIDs = ids; scrollAt = at; return true }
+        let points = -along(scrollAt, at) * 900   // the row follows the fingers
         if points != 0 { scrollWay = points < 0 ? -1 : 1 }
         scrollShelf(by: points)
-        scrollX = x
+        scrollAt = at
         lastScroll = Date()
         return true
     }
@@ -393,6 +415,7 @@ final class Controller {
         dropTouches()
         dropMusicGesture()
         swipeFrom = nil; scrolling = false; scrollFrom = [:]
+        fingerSwipe = FingerSwipe()
         closeScreen()
         closeTimerMenu()
         music.close()
@@ -482,7 +505,10 @@ final class Controller {
         state.clicked = action
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in if self?.state.clicked == action { self?.state.clicked = nil } }
         switch action {
-        case .playPause, .next, .previous: if !music.control(action) { Actions.perform(action) }
+        case .playPause, .next, .previous:
+            if !music.control(action) { Actions.perform(action) }
+            // Play / Pause from the pad brings the music cards up too, however it was touched.
+            if action == .playPause, keyHeld || locked, !gesturing, !music.open { music.toggle(); cover() }
         case .screenDraw: setDrawing(!drawing)
         case .mirror: mirror.toggle(); cover()
         case .speed: speed.toggle(); cover()
@@ -554,7 +580,7 @@ final class Controller {
         if action != .screenDraw { setDrawing(false) }
         if ![.miniGames, .breathe, .contacts, .cards, .presenterNotes, .tasks, .snippets, .chat].contains(action) { closeScreen() }   // those replace it in `openScreen`
         if action != .mirror { mirror.close() }
-        if action != .musicCards { music.close() }
+        if action != .musicCards && action != .playPause { music.close() }
         if action != .speed { speed.close() }
         if action != .serverMonitor { servers.close() }
         if action != .aiLimits { limits.close() }
@@ -756,23 +782,7 @@ final class Controller {
                 dropTouches()
             }
             let points = down.sorted { $0.id < $1.id }.map { CGPoint(x: Double($0.x), y: Double($0.y)) }
-            switch pair.feed(points, time: ProcessInfo.processInfo.systemUptime) {
-            case .step(let d):
-                run(d > 0 ? .next : .previous)
-                if !music.open { flash(d > 0 ? "Next ⏭" : "Previous ⏮") }
-                holdTimer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { [weak self] timer in
-                    guard let self, self.keyHeld, self.pair.direction == d, self.music.running else {
-                        timer.invalidate()
-                        return
-                    }
-                    self.repeated = true
-                    self.run(d > 0 ? .next : .previous)
-                }
-            case .toggle: run(.playPause)
-            case .end:
-                stopRepeating()
-            case nil: break
-            }
+            if pair.feed(points, time: ProcessInfo.processInfo.systemUptime) { run(.playPause) }
             return true
         }
         let was = gesture.claimed
@@ -798,15 +808,9 @@ final class Controller {
         holdTimer = Timer.scheduledTimer(withTimeInterval: 0.7, repeats: true) { [weak self] _ in self?.music.step(1) }
     }
 
-    private func stopRepeating() {
+    private func dropMusicGesture() {
         holdTimer?.invalidate()
         holdTimer = nil
-        if repeated { music.finishScrub() }
-        repeated = false
-    }
-
-    private func dropMusicGesture() {
-        stopRepeating()
         pair = MusicSwipe()
         gesture = MusicGesture()
     }
@@ -815,16 +819,24 @@ final class Controller {
         var down = touches.filter { $0.state == 3 || $0.state == 4 }   // makeTouch, touching
         fingersDown = !down.isEmpty
         guard !colors.picking, padActive, !zones.isEmpty else { return }
-        // Locked pad: a finger that lands while the pointer is on the pad is there to click it.
+        if down.count > 1 { crowded = true; doubleTap = DoubleTap() }
+        defer { if down.isEmpty { crowded = false } }
+        func onSlider(_ t: Touch) -> Bool {
+            let z = active[t.id] ?? Layout.zone(in: zones, at: CGPoint(x: Double(t.x), y: Double(t.y)))
+            if case .slider = zones[z].kind { return true }
+            return false
+        }
+        // Locked pad: a finger that lands while the pointer is on the pad is there to click it. The sliders always work.
         pointerFingers.formIntersection(down.map(\.id))
-        if down.count > 1 { pointerFingers.removeAll() }   // two fingers: a page swipe
-        else if let t = down.first, locked, !keyHeld, !gesturing, active[t.id] == nil {
+        if down.count > 1 { pointerFingers.removeAll() }   // two fingers: a page swipe or a scroll
+        else if let t = down.first, locked, !keyHeld, !gesturing, active[t.id] == nil, crowded || !onSlider(t) {
             let m = NSEvent.mouseLocation   // on the pad or on one of the cards, which are windows of their own
             if overlay.contains(m) || music.contains(m) || mirror.contains(m) || timer.contains(m) || speed.contains(m) || servers.contains(m) || limits.contains(m) || widget.contains(m) { pointerFingers.insert(t.id) }
         }
         down.removeAll { pointerFingers.contains($0.id) }
-        // Locked pad, pointer on the shelf: these fingers are scrolling it, not working the pad underneath.
-        if !keyHeld, !down.isEmpty, overlay.shelfContains(NSEvent.mouseLocation) { dropTouches(); return }
+        // Locked pad, pointer on it: two fingers are scrolling the shelf, not working the pad underneath.
+        let scrollable = !keyHeld && down.count > 1 && !down.allSatisfy(onSlider) && !state.busy && !gesturing
+        if scrollable, overlay.shelfContains(NSEvent.mouseLocation) { dropTouches(); return }
         // A clicked Screenshot has its finger still down: the pad stays out of the picture.
         if !down.isEmpty && !capturing { showTimer?.invalidate(); showPad() }
         if pressed {
@@ -852,14 +864,40 @@ final class Controller {
         if state.timerMenu { if keyHeld || gesturing { menu(down) }; return }
         if !gesturing {
             if !pair.claimed, !scrolling, swipe(down) { return }
-            if !scrolling, scrub(down) { return }
-            if scrollGesture(down) { return }
+            if scrollable, overlay.boxContains(NSEvent.mouseLocation) { dropTouches(); return }   // after the button row's pages
+            if scrollGesture(down) { dropMusicGesture(); return }
+            if scrub(down) { return }
+        }
+
+        if gesturing && state.recording == nil {
+            let was = fingerSwipe.claimed
+            let way = fingerSwipe.feed(down.map { CGPoint(x: Double($0.x), y: Double($0.y)) })
+            if was || fingerSwipe.claimed {
+                dropTouches()   // not a shape
+                if let way { swiped(way) }
+                return
+            }
         }
 
         let ids = Set(down.map(\.id))
+        let now = ProcessInfo.processInfo.systemUptime
+        var tapped: ActionSpec?
         for (id, zone) in active where !ids.contains(id) {
             active[id] = nil
             if gesturing && zones[zone].kind == .pad { finishStroke() }
+            // A double tap on one of the pad's buttons opens it, as a click does.
+            if !gesturing, !crowded, case .button(let a) = zones[zone].kind, let from = landed[id], let to = at[id],
+               Layout.zone(in: zones, at: to) == zone {
+                clicksUntil = Date().addingTimeInterval(0.3)
+                if doubleTap.lift(a, held: now - from.time, travel: hypot(to.x - from.at.x, to.y - from.at.y), time: now) { tapped = a }
+            }
+        }
+        if let tapped {
+            state.finger = nil
+            state.activeZone = nil
+            onTried?(.click)
+            run(tapped)
+            return
         }
         if !padActive { return }   // that shape closed the gesture trackpad: a finger still down is not the pad's
         if state.timerMenu || state.busy { return }   // that button just opened the list or another screen
@@ -869,6 +907,7 @@ final class Controller {
         for t in down.sorted(by: { $0.id < $1.id }) {
             let p = CGPoint(x: Double(t.x), y: Double(t.y))
             let zone = active[t.id] ?? Layout.zone(in: zones, at: p)
+            if active[t.id] == nil { landed[t.id] = (p, now) }
             active[t.id] = zone
             at[t.id] = p
             state.finger = p
@@ -884,6 +923,14 @@ final class Controller {
                     if s == .brightness, state.levels[s] != before { diag("brightness \(v) finger \(t.id) of \(down.count)") }
                 }
             }
+        }
+        // A finger moving the pointer off the trackpad shows nothing on it. The sliders still light up.
+        let pointing = !gesturing && (locked && !keyHeld || Layout.movesPointer(in: zones, landed: Array(active.values)))
+        let away = pointing && !overlay.boxContains(NSEvent.mouseLocation)
+        if away {
+            state.finger = nil
+            if locked && !keyHeld, let z = state.activeZone, case .button = zones[z].kind { state.activeZone = nil }   // held, a click opens the lit one
+            if let z = state.activeZone, zones[z].kind == .pad { state.activeZone = nil }
         }
         if down.isEmpty { state.finger = nil; state.activeZone = nil }
         // A tick as one finger crosses into another tile. Several take turns being the lit one.
@@ -956,6 +1003,14 @@ final class Controller {
         flash(r.template.name)
         onTried?(.gesture)
         run(r.template.action)
+    }
+
+    private func swiped(_ way: SwipeWay) {
+        guard let g = Store.shared.config.gestures.first(where: { $0.swipe == way }) else { return }
+        momentumUntil = Date().addingTimeInterval(1.5)
+        flash(g.name)
+        onTried?(.gesture)
+        run(g.action)
     }
 
     /// The line stays a moment to show how it went.

@@ -2,32 +2,53 @@ import XCTest
 @testable import ASAP
 
 final class SystemMusicTests: XCTestCase {
-    func testSwipeAndRelease() {
-        for d in [-1, 1] {
-            var g = MusicSwipe()
-            let a = [CGPoint(x: 0.4, y: 0.3), CGPoint(x: 0.5, y: 0.3)]
-            let b = a.map { CGPoint(x: $0.x + CGFloat(d) * 0.1, y: $0.y) }
-            XCTAssertNil(g.feed(a, time: 0))
-            XCTAssertEqual(g.feed(b, time: 0.1), .step(d))
-            XCTAssertNil(g.feed(b, time: 1))
-            XCTAssertEqual(g.direction, d)
-            XCTAssertEqual(g.feed([b[0]], time: 1.1), .end)
-            XCTAssertEqual(g.direction, 0)
-            XCTAssertEqual(g.feed([], time: 1.2), .end)
-        }
-    }
-
     func testTwoFingerTapOnly() {
         var g = MusicSwipe()
         let a = [CGPoint(x: 0.4, y: 0.3), CGPoint(x: 0.5, y: 0.3)]
-        _ = g.feed(a, time: 0)
-        _ = g.feed([a[0]], time: 0.1)
-        XCTAssertEqual(g.feed([], time: 0.2), .toggle)
+        XCTAssertFalse(g.feed(a, time: 0))
+        XCTAssertFalse(g.feed([a[0]], time: 0.1))
+        XCTAssertTrue(g.feed([], time: 0.2))
         _ = g.feed(a, time: 1)
-        XCTAssertEqual(g.feed([], time: 2), .end)
+        XCTAssertFalse(g.feed([], time: 2))   // held too long
         _ = g.feed(a, time: 3)
-        XCTAssertNil(g.feed(a.map { CGPoint(x: $0.x, y: 0.5) }, time: 3.1))
-        XCTAssertEqual(g.feed([], time: 3.2), .end)
+        _ = g.feed(a.map { CGPoint(x: $0.x + 0.1, y: $0.y) }, time: 3.1)   // moved: a scroll
+        XCTAssertFalse(g.feed([], time: 3.2))
+    }
+
+    func testDoubleTapNeedsTwoQuickTouchesOnOneButton() {
+        var g = DoubleTap()
+        XCTAssertFalse(g.lift(.next, held: 0.1, travel: 0, time: 0))
+        XCTAssertTrue(g.lift(.next, held: 0.1, travel: 0, time: 0.2))
+        XCTAssertFalse(g.lift(.next, held: 0.1, travel: 0, time: 0.3))        // a third tap starts over
+        XCTAssertFalse(g.lift(.previous, held: 0.1, travel: 0, time: 0.4))    // another button
+        XCTAssertFalse(g.lift(.previous, held: 0.1, travel: 0, time: 1))      // too late
+        XCTAssertFalse(g.lift(.previous, held: 0.5, travel: 0, time: 1.1))    // a rest, not a tap
+        XCTAssertFalse(g.lift(.previous, held: 0.1, travel: 0, time: 1.2))
+        XCTAssertFalse(g.lift(.previous, held: 0.1, travel: 0.1, time: 1.3))  // a slide
+    }
+
+    func testTwoFingerSwipesKnowTheirWay() {
+        let a = [CGPoint(x: 0.4, y: 0.5), CGPoint(x: 0.5, y: 0.5)]
+        for (way, dx, dy) in [(SwipeWay.up, 0.0, 0.2), (.down, 0, -0.2), (.left, -0.2, 0), (.right, 0.2, 0)] {
+            var g = FingerSwipe()
+            XCTAssertNil(g.feed(a))
+            XCTAssertNil(g.feed(a.map { CGPoint(x: $0.x + dx, y: $0.y + dy) }))
+            XCTAssertNil(g.feed([a[0]]))
+            XCTAssertEqual(g.feed([]), way)
+        }
+        var three = FingerSwipe()
+        _ = three.feed(a)
+        _ = three.feed(a + a)
+        _ = three.feed(a.map { CGPoint(x: $0.x, y: $0.y + 0.2) })
+        XCTAssertNil(three.feed([]))
+        var one = FingerSwipe()
+        _ = one.feed([a[0]])
+        XCTAssertFalse(one.claimed)
+    }
+
+    func testGesturesSavedBeforeSwipesStillLoad() throws {
+        let old = #"{"id":"00000000-0000-0000-0000-000000000000","name":"Z","action":{"undo":{}},"samples":[]}"#
+        XCTAssertNil(try JSONDecoder().decode(Gesture.self, from: Data(old.utf8)).swipe)
     }
 
     func testPlayback() throws {
