@@ -360,6 +360,24 @@ final class FeatureTests: XCTestCase {
     }
 
 
+    func testShapesWorkInEitherDirectionAndClosedOnesFromAnyStart() {
+        let starters = Gesture.starters(chatAvailable: true).filter { $0.swipe == nil }
+        let templates = Shapes.templates(starters)
+        for starter in starters {
+            let drawn = starter.samples[0]
+            var ways = [drawn, drawn.reversed()]
+            if starter.name == "O" || starter.name == "△" {
+                let open = Array(drawn.dropLast())
+                ways += open.indices.map { k in Array(open[k...] + open[..<k]) + [open[k]] }
+            }
+            for way in ways {
+                let hit = Shapes.recognize(way, templates: templates)
+                XCTAssertEqual(hit?.template.name, starter.name)
+                XCTAssertGreaterThanOrEqual(hit?.score ?? 0, Shapes.minScore, starter.name)
+            }
+        }
+    }
+
     func testDefaultShortcutsNeedTheRightHandKeys() throws {
         let s = Shortcut.snippets, comma = Shortcut.settings
         let right = CGEventFlags(rawValue: CGEventFlags([.maskCommand, .maskAlternate]).rawValue | 0x10 | 0x40)

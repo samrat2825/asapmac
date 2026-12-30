@@ -9,9 +9,18 @@ enum Shapes {
         let points: [CGPoint]
     }
 
-    /// One template per sample the user drew when teaching the gesture.
+    /// Each sample the user drew, in every way it may be drawn again.
     static func templates(_ gestures: [Gesture]) -> [Template] {
-        gestures.flatMap { g in g.samples.filter { $0.count >= 2 }.map { Template(name: g.name, action: g.action, points: normalize($0)) } }
+        gestures.flatMap { g in g.samples.filter { $0.count >= 2 }.flatMap(ways).map { Template(name: g.name, action: g.action, points: normalize($0)) } }
+    }
+
+    /// Either direction counts, and a closed shape (a circle, a triangle) may be started anywhere along it.
+    private static func ways(_ sample: [CGPoint]) -> [[CGPoint]] {
+        let p = resample(sample)
+        let xs = p.map(\.x), ys = p.map(\.y)
+        let closed = hypot(p[0].x - p[count - 1].x, p[0].y - p[count - 1].y) < 0.2 * max(xs.max()! - xs.min()!, ys.max()! - ys.min()!)
+        let starts = closed ? stride(from: 0, to: count, by: 4).map { Array(p[$0...] + p[..<$0]) + [p[$0]] } : [p]
+        return starts.flatMap { [$0, $0.reversed()] }
     }
 
     static let minScore = 0.8
