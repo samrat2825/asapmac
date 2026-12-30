@@ -3,17 +3,9 @@ import XCTest
 @testable import ASAP
 
 final class FeatureTests: XCTestCase {
-    func testShelfScrollsToTheEndWithNoDeadSpot() {
-        func title(_ scroll: Double, _ x: Double) -> String {
-            let zones = Layout.zones(buttons: [.copy], shelfScroll: scroll)
-            return zones[Layout.zone(in: zones, at: CGPoint(x: x, y: 0.95))].title
-        }
-        XCTAssertEqual(title(0, 0.01), "Timer")
-        XCTAssertEqual(title(0, 0.99), "Screenshot")   // half in view, and still reachable
-        XCTAssertEqual(title(Layout.maxShelfScroll, 0.99), Layout.shelf.last?.title)
-        for scroll in stride(from: 0, through: Layout.maxShelfScroll, by: 7) {
-            for x in stride(from: 0.0, through: 1, by: 0.02) { XCTAssertFalse(title(scroll, x).isEmpty) }
-        }
+    func testShelfScrollsToTheLastTile() {
+        let zones = Layout.zones(buttons: [.copy], shelfScroll: Layout.maxShelfScroll)
+        XCTAssertEqual(zones.last { $0.frame.minY < Layout.box.minY }?.title, Layout.shelf.last?.title)
     }
 
     func testChatIsOnTheShelfOnlyWhereTheModelRuns() {
@@ -27,7 +19,7 @@ final class FeatureTests: XCTestCase {
 
     func testIconsLoad() {
         let folder = URL(fileURLWithPath: #filePath).appending(path: "../../../Assets/icons").standardized
-        for name in ["chat-mascot", "send", "copy", "ai-sparkles", "ai-refresh", "ai-reset", "pad-pause", "speed-gauge", "speed-chevron", "speed-restart", "speed-pause", "speed-ping", "speed-upload", "timer-clock", "timer-clock-compact", "timer-pause", "timer-stop", "pad-brightness", "pad-volume", "card-nfc", "card-copy", "card-space", "breathe-ring", "breathe-mascot", "contacts-trash", "settings-layout", "settings-grip"] + (Layout.defaultRow + Layout.builtIn).compactMap(\.iconName) { XCTAssertNotNil(Icons.load(name, in: folder), name) }
+        for name in ["chat-mascot", "send", "copy", "ai-sparkles", "ai-refresh", "ai-reset", "pad-pause", "speed-gauge", "speed-chevron", "speed-restart", "speed-pause", "speed-ping", "speed-upload", "timer-clock", "timer-clock-compact", "timer-pause", "timer-stop", "pad-brightness", "pad-volume", "card-nfc", "card-copy", "card-space", "breathe-ring", "breathe-mascot", "contacts-trash", "gesture-dots", "settings-layout", "settings-grip"] + (Layout.defaultRow + Layout.builtIn).compactMap(\.iconName) { XCTAssertNotNil(Icons.load(name, in: folder), name) }
     }
 
     func testResetTimeAfterTheElapsedPart() {
@@ -64,9 +56,14 @@ final class FeatureTests: XCTestCase {
 
     func testTestCardsAreValidAndTheMascotFollowsTheNextTask() {
         for card in CardStore.testCards { XCTAssertNil(card.problem, card.holder) }
-        XCTAssertTrue(Onboarding.line(.tryIt, tried: [], key: "Right ⌘").contains("Mr. ASAP"))
-        XCTAssertTrue(Onboarding.line(.tryIt, tried: [.hold], key: "Right ⌘").contains("twice"))
-        XCTAssertTrue(Onboarding.line(.tryIt, tried: Set(Onboarding.Try.allCases), key: "Right ⌘").contains("natural"))
+        XCTAssertTrue(Onboarding.line(tried: [], key: "Right ⌘").contains("bring me up"))
+        XCTAssertTrue(Onboarding.line(tried: [.hold], key: "Right ⌘").contains("twice"))
+        XCTAssertTrue(Onboarding.line(tried: [], picked: .scroll, key: "Right ⌘").contains("Swipe"))
+        XCTAssertTrue(Onboarding.line(tried: Set(Onboarding.Try.allCases), key: "Right ⌘").contains("natural"))
+        let model = Onboarding()
+        model.picked = .scroll
+        model.tried.insert(.scroll)
+        XCTAssertNil(model.picked)   // the bubble moves on once the picked lesson is done
     }
 
     func testWelcomeIsForFirstInstallsOnly() {
@@ -204,10 +201,10 @@ final class FeatureTests: XCTestCase {
         let zones = Layout.zones(buttons: [.copy, .paste])
         func at(_ x: Double, _ y: Double) -> Int { Layout.zone(in: zones, at: CGPoint(x: x, y: y)) }
         func open(_ fingers: [(Int, CGPoint)]) -> String? { Layout.clicked(in: zones, fingers: fingers.map { (landed: $0.0, at: $0.1) }).map { zones[$0].title } }
-        let copy = CGPoint(x: 0.3, y: 0.65), paste = CGPoint(x: 0.7, y: 0.65), pad = CGPoint(x: 0.5, y: 0.3)
-        XCTAssertEqual(open([(at(0.3, 0.65), paste)]), "Paste")                 // slid from tile to tile
+        let copy = CGPoint(x: 0.3, y: 0.85), paste = CGPoint(x: 0.7, y: 0.85), pad = CGPoint(x: 0.5, y: 0.3)
+        XCTAssertEqual(open([(at(0.3, 0.85), paste)]), "Paste")                 // slid from tile to tile
         XCTAssertEqual(open([(at(0.5, 0.3), copy)]), "Copy")                    // slid from the pad
-        XCTAssertEqual(open([(at(0.3, 0.65), copy), (at(0.5, 0.3), pad)]), "Copy")   // thumb resting
+        XCTAssertEqual(open([(at(0.3, 0.85), copy), (at(0.5, 0.3), pad)]), "Copy")   // thumb resting
         XCTAssertNil(open([(0, copy)]))                                         // landed on a slider
         XCTAssertNil(open([(at(0.5, 0.3), pad)]))
     }
@@ -310,6 +307,32 @@ final class FeatureTests: XCTestCase {
         XCTAssertEqual(AILimits.geminiLimits(from: Data(both.utf8)), AILimits.Limits(session: AILimits.Window(left: 82, resets: expectedReset), week: AILimits.Window(left: 0, resets: expectedReset)))
     }
 
+    func testShortcut() {
+        let s = Shortcut(key: 1, flags: [.maskControl, .maskAlternate], character: "s")!   // as recorded: either side
+        XCTAssertTrue(s.matches(1, [.maskControl, .maskAlternate, .maskNonCoalesced]))
+        XCTAssertFalse(s.matches(1, [.maskControl]))
+        XCTAssertNil(Shortcut(key: 1, flags: [.maskShift], character: "s"))                      // that is typing
+        XCTAssertNil(Shortcut(key: 9, flags: [.maskCommand], character: "v"))                     // pasting
+        XCTAssertNil(Shortcut(key: 37, flags: [.maskControl, .maskAlternate], character: "l"))   // locks the pad
+        XCTAssertNil(Shortcut(key: 122, flags: [.maskCommand], character: "\u{F704}"))           // nothing to show for it
+        XCTAssertEqual(Shortcut(key: 49, flags: [.maskAlternate, .maskShift], character: " ")?.title, "⌥⇧Space")
+    }
+
+    func testSnippetSearchAndRemoval() {
+        let a = Snippet(title: "Address", text: "Main Road"), b = Snippet(title: "Thanks", text: "Cheers")
+        XCTAssertEqual(Snippet.matching(" road ", in: [a, b]).map(\.id), [a.id])
+        XCTAssertEqual(Snippet.matching("", in: [a, b]).count, 2)
+        var config = Config()
+        config.snippets = [a, b]
+        config.gestures = [Gesture(name: "A", action: .snippet(a.id), samples: []), Gesture(name: "B", action: .undo, samples: [])]
+        config.buttonRow = [.snippet(a.id), .playPause, .next, .screenDraw]
+        XCTAssertEqual(config.uses(ofSnippet: a.id), ["the “A” shape", "button slot 1"])
+        config.removeSnippet(a.id)
+        XCTAssertEqual(config.snippets.map(\.id), [b.id])
+        XCTAssertEqual(config.gestures.map(\.name), ["B"])
+        XCTAssertEqual(config.buttonRow, Layout.defaultRow)
+    }
+
     func testOrderedShelf() {
         let widgets: [ActionSpec] = [.widget("Custom.json")]
         let ordered = Layout.orderedShelf(order: [.aiLimits, .serverMonitor], hidden: [.miniGames, .breathe], chatAvailable: false, widgets: widgets)
@@ -335,4 +358,41 @@ final class FeatureTests: XCTestCase {
         }
     }
 
+
+    func testDefaultShortcutsNeedTheRightHandKeys() throws {
+        let s = Shortcut.snippets, comma = Shortcut.settings
+        let right = CGEventFlags(rawValue: CGEventFlags([.maskCommand, .maskAlternate]).rawValue | 0x10 | 0x40)
+        let left = CGEventFlags(rawValue: CGEventFlags([.maskCommand, .maskAlternate]).rawValue | 0x08 | 0x20)
+        XCTAssertTrue(s.matches(1, right))
+        XCTAssertFalse(s.matches(1, left))
+        XCTAssertTrue(comma.matches(43, right))
+        XCTAssertFalse(s.clashes(with: comma))
+        let old = try JSONDecoder().decode(Shortcut.self, from: Data(#"{"key":1,"mods":786432,"title":"⌃⌥S"}"#.utf8))
+        XCTAssertNil(old.sides)
+        XCTAssertTrue(old.matches(1, [.maskControl, .maskAlternate]))
+    }
+
+    func testWidgetsAreOrderedHiddenRenamedAndRemoved() throws {
+        let a = ActionSpec.widget("A.widget"), b = ActionSpec.widget("B.widget")
+        XCTAssertEqual(try JSONDecoder().decode([ActionSpec].self, from: JSONEncoder().encode([a])), [a])
+        XCTAssertEqual(Layout.orderedShelf(order: [b, .timer], hidden: [a], builtIn: [.timer, .mirror], widgets: [a, b]), [b, .timer, .mirror])
+        var config = Config()
+        config.shelfOrder = [a, .timer]; config.hiddenShelf = [a]; config.buttonRow = [a, .next, .previous, .screenDraw]
+        config.replaceWidget("A.widget", with: "C.widget")
+        XCTAssertEqual(config.shelfOrder, [.widget("C.widget"), .timer])
+        XCTAssertEqual(config.hiddenShelf, [.widget("C.widget")])
+        config.replaceWidget("C.widget", with: nil)
+        XCTAssertEqual(config.shelfOrder, [.timer])
+        XCTAssertEqual(config.buttonRow, [.playPause, .next, .previous, .screenDraw])
+    }
+
+    func testCatalogueSearchAndFilter() {
+        let all = CatalogueWidget.all
+        XCTAssertEqual(Set(all.map(\.id)).count, all.count)
+        XCTAssertEqual(Set(all.map(\.name)).count, all.count)
+        for item in all { XCTAssertNoThrow(try WebRequest(url: item.link).urlRequest()); XCTAssertTrue(item.number != nil || item.list != nil) }
+        XCTAssertEqual(all.filter { $0.matches("delhi air", in: nil) }.map(\.name), ["Delhi air quality"])
+        XCTAssertTrue(all.filter { $0.matches("", in: .currency) }.allSatisfy { $0.category == .currency })
+        XCTAssertTrue(all.filter { $0.matches("bitcoin", in: .weather) }.isEmpty)
+    }
 }

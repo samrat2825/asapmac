@@ -32,8 +32,7 @@ enum Layout {
     static let size = CGSize(width: 587, height: 484)                       // shelf, gap and pad, as drawn in Figma
     static let box = CGRect(x: 0, y: 101, width: 587, height: 383)          // the dashed pad
     static let edge = 96.0 / 587                                            // width of the side sliders
-    static let shelfY = 1 - 95.0 / 484                                      // the shelf is above this
-    static let rowY = 1 - 206.0 / 484                                       // the layout's buttons are between this and the shelf
+    static let rowY = 1 - 105.0 / 383                                       // the layout's buttons are above this
     static let perPage = 4   // buttons on screen at once; the rest are a two-finger swipe away
 
     static var widgets: [ActionSpec] = []   // the user's own, after the built-in ones
@@ -41,19 +40,20 @@ enum Layout {
     static var shelf: [ActionSpec] {
         orderedShelf(order: Store.shared.config.shelfOrder, hidden: Store.shared.config.hiddenShelf)
     }
-    static let builtIn: [ActionSpec] = [.timer, .musicCards, .mirror, .miniGames, .presenterNotes, .screenshot, .cards, .breathe, .speed, .contacts, .aiLimits, .tasks, .serverMonitor, .pickColor, .chat]
+    static let builtIn: [ActionSpec] = [.timer, .musicCards, .mirror, .miniGames, .presenterNotes, .screenshot, .cards, .breathe, .speed, .contacts, .aiLimits, .tasks, .snippets, .serverMonitor, .pickColor, .chat]
 
-    /// All built-in tiles in the user's saved order (new ones appended), minus unavailable/hidden, followed by widgets.
-    static func fullShelfOrder(order: [ActionSpec]?, builtIn: [ActionSpec] = builtIn) -> [ActionSpec] {
+    /// All tiles, widgets among them, in the user's saved order (new ones appended).
+    static func fullShelfOrder(order: [ActionSpec]?, builtIn: [ActionSpec] = builtIn, widgets: [ActionSpec] = widgets) -> [ActionSpec] {
+        let all = builtIn + widgets
         var result: [ActionSpec] = []
-        for item in (order ?? []) where builtIn.contains(item) && !result.contains(item) { result.append(item) }
-        for item in builtIn where !result.contains(item) { result.append(item) }
+        for item in (order ?? []) where all.contains(item) && !result.contains(item) { result.append(item) }
+        for item in all where !result.contains(item) { result.append(item) }
         return result
     }
 
     static func orderedShelf(order: [ActionSpec]?, hidden: [ActionSpec]?, builtIn: [ActionSpec] = builtIn, chatAvailable: Bool = chatAvailable, widgets: [ActionSpec] = widgets) -> [ActionSpec] {
         let hiddenSet = Set(hidden ?? [])
-        return fullShelfOrder(order: order, builtIn: builtIn).filter { ($0 != .chat || chatAvailable) && !hiddenSet.contains($0) } + widgets
+        return fullShelfOrder(order: order, builtIn: builtIn, widgets: widgets).filter { ($0 != .chat || chatAvailable) && !hiddenSet.contains($0) }
     }
     // Five and a half tiles across: the cut one says there is more to scroll to.
     static let shelfTile = 98.5, shelfPitch = 107.5
@@ -62,7 +62,7 @@ enum Layout {
 
     static func pages(_ count: Int) -> Int { max(1, (count + perPage - 1) / perPage) }
 
-    /// Sliders on the edges, the layout's buttons along the top, a draw pad in the middle, and the shelf above them all.
+    /// Sliders on the edges, the layout's buttons along the top, a free pad in the middle, and the shelf outside, above them all.
     static func zones(buttons all: [ActionSpec], page: Int = 0, shelfScroll: Double = 0) -> [Zone] {
         let buttons = Array(all.dropFirst(page * perPage).prefix(perPage))
         // Later pages keep the slot width of a full page.
@@ -70,32 +70,39 @@ enum Layout {
         let w = (1 - 2 * edge) / Double(n), slot = 396.0 / Double(n)
         let sliders = [
             Zone(title: "Brightness", symbol: "sun.max", kind: .slider(.brightness),
-                 rect: CGRect(x: 0, y: 0, width: edge, height: shelfY), frame: CGRect(x: 12, y: 113, width: 80, height: 359)),
+                 rect: CGRect(x: 0, y: 0, width: edge, height: 1), frame: CGRect(x: 12, y: 113, width: 80, height: 359)),
             Zone(title: "Volume", symbol: "speaker.wave.2", kind: .slider(.volume),
-                 rect: CGRect(x: 1 - edge, y: 0, width: edge, height: shelfY), frame: CGRect(x: 495, y: 113, width: 80, height: 359)),
+                 rect: CGRect(x: 1 - edge, y: 0, width: edge, height: 1), frame: CGRect(x: 495, y: 113, width: 80, height: 359)),
         ]
-        // Only the tiles in view; a tile's share of the trackpad is the part of it that shows, gaps included.
+        // Only the tiles in view. The dock is outside the trackpad's outline, so its rects sit above 0...1: no finger reaches them.
         let top: [Zone] = shelf.enumerated().compactMap { i, a in
-            let x = Double(i) * shelfPitch - shelfScroll, width = Double(size.width), half = (shelfPitch - shelfTile) / 2
+            let x = Double(i) * shelfPitch - shelfScroll, width = Double(size.width)
             guard x < width, x + shelfTile > 0 else { return nil }
-            // The outermost tiles in view also take the slivers of gap at the ends, so no spot is dead.
-            let from = x - shelfPitch + shelfTile > 0 ? x - half : 0, to = x + shelfPitch < width ? x - half + shelfPitch : width
             return Zone(title: a.title, symbol: a.symbol, kind: .button(a),
-                        rect: CGRect(x: from / width, y: shelfY, width: (to - from) / width, height: 1 - shelfY), frame: CGRect(x: x, y: 0, width: shelfTile, height: 89))
+                        rect: CGRect(x: x / width, y: 1, width: shelfTile / width, height: 1), frame: CGRect(x: x, y: 0, width: shelfTile, height: 89))
         }
         let row: [Zone] = buttons.enumerated().map { i, a in
             Zone(title: a.title, symbol: a.symbol, kind: .button(a),
-                 rect: CGRect(x: edge + Double(i) * w, y: rowY, width: w, height: shelfY - rowY), frame: CGRect(x: 100 + Double(i) * slot, y: 113, width: slot - 9, height: 89))
+                 rect: CGRect(x: edge + Double(i) * w, y: rowY, width: w, height: 1 - rowY), frame: CGRect(x: 100 + Double(i) * slot, y: 113, width: slot - 9, height: 89))
         }
         let draw = Zone(title: "", symbol: "", kind: .pad, rect: CGRect(x: edge, y: 0, width: 1 - 2 * edge, height: rowY), frame: CGRect(x: 100, y: 210, width: 387, height: 262))
         return sliders + top + row + [draw]
     }
+
+    /// The gesture trackpad: all of it draws.
+    static let gestureZones = [Zone(title: "", symbol: "", kind: .pad, rect: CGRect(x: 0, y: 0, width: 1, height: 1), frame: box)]
+
+    /// Where a finger on the trackpad shows on screen: the outlined box is the whole trackpad.
+    static func point(_ p: CGPoint) -> CGPoint { CGPoint(x: box.minX + p.x * box.width, y: box.minY + (1 - p.y) * box.height) }
 
     static func zone(in zones: [Zone], at p: CGPoint) -> Int {
         // CGRect.contains excludes the far edge, so a finger at x == 1 would fall through
         let q = CGPoint(x: min(max(p.x, 0), 0.999), y: min(max(p.y, 0), 0.999))
         return zones.firstIndex { $0.rect.contains(q) } ?? zones.count - 1
     }
+
+    /// Fingers that all landed on the free pad move the pointer, so it can reach the dock.
+    static func movesPointer(in zones: [Zone], landed: [Int]) -> Bool { !landed.isEmpty && landed.allSatisfy { zones[$0].kind == .pad } }
 
     /// What a trackpad click opens: the button under the one finger that is on a button, however it got there.
     /// Fingers on the draw pad (a resting thumb) do not count, and one that landed on a slider stays a slider.

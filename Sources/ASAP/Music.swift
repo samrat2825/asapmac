@@ -98,6 +98,11 @@ import SwiftUI
         else { problem = "Install media-control for song info" }
     }
 
+    /// Only without media-control does ASAP script Spotify itself, which macOS asks about.
+    var needsControl: Bool { system == nil && NSWorkspace.shared.urlForApplication(withBundleIdentifier: Music.spotify) != nil }
+    var canControl: Bool { allowed }
+    func askControl() { authorize() }
+
     var running: Bool { system != nil ? reel.current != nil : !NSRunningApplication.runningApplications(withBundleIdentifier: Music.spotify).isEmpty }
 
     private func connect() {

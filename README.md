@@ -4,13 +4,14 @@ Hold a key, and your Mac's trackpad becomes a control pad. Let go, and it's a tr
 
 While the key is held (Right ⌘ by default; change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn), a translucent pad appears on screen mirroring your trackpad:
 
-- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, ASAP Run, Deck Notes and Screenshot. Scroll it sideways with two fingers (on the top strip of the trackpad while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits, My Tasks, My Servers, Color Picker and ASAP Chat, followed by your own [widgets](#widgets). The shelf takes the top fifth of the trackpad. The ASAP mascot lives on it; pick a pixel-art cat, dog, fox, rabbit, panda, frog, duck, penguin or none instead, under Settings → General → Pet. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw (ASAP leans in), three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
+- **Shelf** (above the dashed pad): Timer, Music Cards, Mirror, ASAP Run, Deck Notes and Screenshot. Scroll it sideways with two fingers (on the button row while Spotify runs; the half-visible tile says there is more) for Cards, Breathing, Speed Test, Favorites, AI Limits, My Tasks, Snippets, My Servers, Color Picker and ASAP Chat, followed by your own [widgets](#widgets). The outline is your whole trackpad and the shelf sits outside it, so a finger never lands on a shelf tile: with the key held, move the pointer with a finger in the middle of the pad and click. The ASAP mascot lives on it; pick a pixel-art cat, dog, fox, rabbit, panda, frog, duck, penguin or none instead, under Settings → General → Pet. It sits, strolls and naps on its own. With the pad locked (or a mouse), click it to hear it, twice to make it swipe a paw (ASAP leans in), three times to send it running a lap of the shelf; hold the pointer just above the shelf and it walks over.
 
-A feature that takes the pad's place (ASAP Run, Breathing, Deck Notes, Cards, Favorites, My Tasks) is on the back of it: the pad flips over, and flips back when you close it.
+A feature that takes the pad's place (ASAP Run, Breathing, Deck Notes, Cards, Favorites, My Tasks, Snippets) is on the back of it: the pad flips over, and flips back when you close it.
 - **Left edge**: brightness slider. Slide a finger up or down.
 - **Right edge**: volume slider.
 - **Button row** (inside the pad): Previous, Play / Pause, Next and Draw; the first three go to Spotify whenever it is running, otherwise to whatever is playing.
-- **Middle**: a draw pad. Draw a shape with one finger and it runs an action. It starts with S (draw on screen), O (mirror), ✓ (tasks), △ (timer), C (pick a color) and Z (chat, or mini games); change them or teach your own in Settings.
+- **Gesture trackpad**: press Right ⌘ + Right ⌥ (change it in **Settings → Gestures**) and the whole trackpad is for shapes until you press **Esc**. Draw one with one finger and it runs an action. It starts with S (draw on screen), O (mirror), ✓ (tasks), △ (timer), C (pick a color) and Z (chat, or mini games); change them or teach your own in Settings.
+- **Snippets**: text ASAP pastes for you, from the searchable Snippets tile on the pad (give it a shape under Settings → Gestures) or a button. Press **Right ⌘ + Right ⌥ + S** to open the list (change it under Settings → General), and add or edit them there. Your clipboard is put back afterwards. Snippets are saved as plain text, so keep passwords out of them.
 
 Free, open source (MIT), no account needed, no tracking.
 
@@ -21,7 +22,7 @@ Free, open source (MIT), no account needed, no tracking.
 | | |
 |---|---|
 | ![The pad with a finger on the volume slider](docs/hero.png) | **Hold Right ⌘.** The pad appears. Slide a finger up or down the **left edge** for brightness and the **right edge** for volume. Click **Previous**, **Play / Pause** or **Next** in the button row. Buttons open on a click (press the trackpad while the finger is on one), never on a mere touch. |
-| ![A Z drawn in the middle of the pad](docs/shapes.png) | **Draw a shape in the middle.** Teach your own in Settings → Gestures (a Z for Undo, say): draw it three times, name it, pick its action. The name flashes when it is recognized. Let go of the key and the trackpad is a trackpad again. |
+| ![A Z drawn on the pad](docs/shapes.png) | **Draw a shape on the gesture trackpad.** Teach your own in Settings → Gestures (a Z for Undo, say): draw it three times, name it, pick its action. The name flashes when it is recognized. Let go of the key and the trackpad is a trackpad again. |
 | ![Red lines drawn over a window with the drawing badge at the top](docs/screen-draw.png) | **Draw on Screen.** Click **Draw** on the pad or pick it from the menu bar. Press and drag to draw anywhere, for pointing things out while sharing your screen. ⌫ clears, esc stops. |
 
 The pictures are rendered from the app's own views by `scripts/mockups.sh`.
@@ -30,9 +31,9 @@ The pictures are rendered from the app's own views by `scripts/mockups.sh`.
 
 **Settings…** in the menu bar opens four tabs:
 
-- **General**: the hold key, pet, placement (left, centre, right), size, opacity, launch at login, the widgets folder and anonymous usage sharing. Double-tap the hold key or press **⌃⌥L** to lock the pad on; again to release. The pad's outline is dashed while unlocked and solid while locked. A locked pad can also be clicked and its sliders dragged with the pointer; clicks outside it pass through.
-- **Gestures**: the shapes the middle pad recognizes. Teach a new one by drawing it three times.
-- **Snippets**: text a gesture types for you. Each needs a name and the text.
+- **General**: the hold key, the Snippets shortcut, pet, placement (left, centre, right), size, opacity, launch at login, the widgets folder and anonymous usage sharing. Double-tap the hold key or press **⌃⌥L** to lock the pad on; again to release. The pad's outline is dashed while unlocked and solid while locked. A locked pad can also be clicked and its sliders dragged with the pointer; clicks outside it pass through.
+- **Layout**: reorder or hide the shelf's tiles, and choose the four buttons inside the pad.
+- **Gestures**: the gesture trackpad's shortcut and the shapes it recognizes. Teach a new one by drawing it three times.
 - **Widgets**: your own numbers and graphs for the shelf; see [Widgets](#widgets).
 
 Settings are saved in `~/Library/Application Support/MacPad/config.json`.
@@ -87,7 +88,7 @@ Click **AI Limits** to see how much of your subscriptions' limits is left, and w
 
 ## Widgets
 
-Put your own numbers and graphs on the shelf. Open **Settings → Widgets** and click **+**:
+Put numbers and graphs on the shelf. **Settings → Widgets** has a searchable catalogue (crypto, weather, air quality, currency rates, npm downloads, GitHub stars): click **Add**, then arrange or hide it under **Settings → Layout**. **Right ⌘ + Right ⌥ + ,** opens Settings. To make your own, click **Create your own…**:
 
 1. Give it a name.
 2. Paste a link or a `curl` command from the service's help pages, or pick **Try an example**. You can also fill in the link, headers and body one by one.
@@ -130,7 +131,7 @@ Click **Deck Notes** on the shelf: the pad flips over and stays up, also while y
 
 Click **Music Cards** on the shelf; while a song is playing they also open by themselves when the pad does. Spotify is opened in the background if it is not running. The cover of the song Spotify is playing appears under the notch, with the songs before and after it. While holding the key:
 
-- **Two fingers, left or right** on the middle pad: next or previous song. This works with the cards closed too, while Spotify is running; the shelf then scrolls with two fingers on the top strip of the trackpad.
+- **Two fingers, left or right** on the middle pad: next or previous song. This works with the cards closed too, while Spotify is running; the shelf then scrolls with two fingers on the button row.
 - **Hold one finger still** on the middle pad: keeps skipping forward until you lift it.
 
 Letting go of the key closes the cards. ASAP controls the Spotify app on your Mac, so macOS asks once for permission. If the card says to allow it, turn Spotify on for ASAP under System Settings → Privacy & Security → Automation.
@@ -156,7 +157,7 @@ Tagging `v*` builds, signs and publishes the DMG and the update feed. It needs t
 1. Download `ASAP-<version>.dmg` from [Releases](../../releases) and open it.
 2. Drag `ASAP.app` to `Applications` and open it. Builds are not notarized yet, so macOS will ask you to confirm in **System Settings → Privacy & Security → Open Anyway**.
 3. Grant the permission. ASAP needs it to see when ⌘ is held and to stop the cursor moving while you use the pad. In System Settings → Privacy & Security the pane is called **Accessibility** before macOS 27, **Device Control and Data Access** on macOS 27.0 to 27.2, and **System & App Protection Override** on 27.3 and later (click +, choose ASAP, then the grey "Override System Protections" button). The ASAP menu shows whether the permission is active.
-The first time, a welcome window walks you through this permission, lets you try the pad, and offers a few settings.
+The first time, a welcome window walks you through this permission and lets you try the pad; **Replay Welcome Tour** in the menu bar shows it again.
 4. ASAP lives in the menu bar. Hold Right ⌘ for a moment, or hold it and touch the trackpad. Change it in **Settings → General** to any one, two or three of ⌘, ⌥, ⌃, ⇧ and fn.
 
 Requires macOS 14 Sonoma or later. Apple silicon and Intel.
@@ -185,7 +186,7 @@ open build/ASAP.app
 
 ## Known limits
 
-- Clicks and scrolls on the trackpad are swallowed while the hold key is down.
+- Clicks and scrolls on the trackpad are swallowed while the hold key is down, except a click on the shelf made with a finger in the middle of the pad.
 - Release builds are signed with a self-made certificate and not notarized, so macOS asks you to confirm opening them.
 - Private API: a macOS update could break finger tracking.
 

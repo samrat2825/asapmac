@@ -4,6 +4,8 @@ import Observation
 /// Everything the user can change. Saved as JSON in ~/Library/Application Support/MacPad/config.json.
 struct Config: Codable {
     var holdKey = HoldCombo.standard
+    var gestureKey: HoldCombo?     // nil = HoldCombo.gestureStandard
+    var gestureCombo: HoldCombo { gestureKey ?? .gestureStandard }
     var scale: Double = 1          // pad size, 0.6...1.6
     var opacity: Double = 0.5      // pad background
     var placement: Placement = .center
@@ -11,6 +13,8 @@ struct Config: Codable {
     var addedShutDown: Bool?   // legacy key kept so existing configs decode cleanly
     var addedStarters: Bool?   // starter shapes added once for existing configs; deleting them sticks
     var snippets: [Snippet] = []
+    var snippetShortcut: Shortcut?   // nil = Shortcut.snippets
+    var settingsShortcut: Shortcut?  // nil = Shortcut.settings
     var shelfOrder: [ActionSpec]?    // nil = Layout.builtIn
     var hiddenShelf: [ActionSpec]?   // nil = []
     var buttonRow: [ActionSpec]?     // nil = Layout.defaultRow
@@ -18,10 +22,85 @@ struct Config: Codable {
     enum Placement: String, Codable, CaseIterable { case left, center, right }
 }
 
+/// A key with ⌥ or ⌃ (⌘ may join them), pressed anywhere. ⌘ alone is every app's own, ⌘V among them.
+struct Shortcut: Codable, Equatable {
+    var key: Int64          // the virtual key code
+    var mods: UInt64        // CGEventFlags, only those in `mask`
+    var title: String       // as shown, taken from the keyboard it was recorded on
+    var sides: [HoldKey]?   // modifiers that must be on this side of the keyboard; nil = either
+
+    static let mask: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand, .maskShift]
+    static let snippets = right(key: 1, "S")
+    static let settings = right(key: 43, ",")
+    private static func right(key: Int64, _ name: String) -> Shortcut {
+        Shortcut(key: key, mods: CGEventFlags([.maskCommand, .maskAlternate]).rawValue,
+                 title: "Right ⌘ + Right ⌥ + \(name)", sides: [.rightCommand, .rightOption])
+    }
+    private static let taken: [Int64] = [2, 37]   // ⌃⌥D draws, ⌃⌥L locks
+
+    func matches(_ code: Int64, _ flags: CGEventFlags) -> Bool {
+        code == key && flags.intersection(Self.mask).rawValue == mods && (sides ?? []).allSatisfy { flags.rawValue & $0.bit != 0 }
+    }
+
+    /// The same key press would set off both.
+    func clashes(with other: Shortcut) -> Bool { key == other.key && mods == other.mods }
+
+    /// nil for what would get in the way of typing, or is spoken for.
+    init?(key: Int64, flags: CGEventFlags, character: String) {
+        let held = flags.intersection(Self.mask)
+        guard !held.intersection([.maskControl, .maskAlternate]).isEmpty,
+              let c = character.unicodeScalars.first, c.value >= 32, !(0xE000...0xF8FF).contains(c.value), c.value != 127,
+              !(held == [.maskControl, .maskAlternate] && Self.taken.contains(key)) else { return nil }
+        let symbols: [(CGEventFlags, String)] = [(.maskControl, "⌃"), (.maskAlternate, "⌥"), (.maskShift, "⇧"), (.maskCommand, "⌘")]
+        self.key = key
+        mods = held.rawValue
+        title = symbols.filter { held.contains($0.0) }.map(\.1).joined() + (c == " " ? "Space" : character.uppercased())
+    }
+
+    private init(key: Int64, mods: UInt64, title: String, sides: [HoldKey]) { self.key = key; self.mods = mods; self.title = title; self.sides = sides }
+}
+
 struct Snippet: Codable, Identifiable {
     var id = UUID()
     var title: String
     var text: String
+
+    static func matching(_ query: String, in snippets: [Snippet]) -> [Snippet] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return q.isEmpty ? snippets : snippets.filter { $0.title.localizedStandardContains(q) || $0.text.localizedStandardContains(q) }
+    }
+}
+
+extension Config {
+    /// A widget was renamed (`new`) or removed (nil): the shelf, the button row and the shapes follow.
+    mutating func replaceWidget(_ old: String, with new: String?) {
+        let was = ActionSpec.widget(old), now = new.map { ActionSpec.widget($0) }
+        func follow(_ list: [ActionSpec]?) -> [ActionSpec]? { list.map { $0.compactMap { $0 == was ? now : $0 } } }
+        shelfOrder = follow(shelfOrder)
+        hiddenShelf = follow(hiddenShelf)
+        if let now { for i in gestures.indices where gestures[i].action == was { gestures[i].action = now } }
+        else { gestures.removeAll { $0.action == was } }
+        if var row = buttonRow, let i = row.firstIndex(of: was), let next = now ?? Layout.defaultRow.first(where: { !row.contains($0) }) {
+            row[i] = next
+            buttonRow = row
+        }
+    }
+
+    /// The shapes and button-row slots that run a snippet, as named in the warning before it is deleted.
+    func uses(ofSnippet id: UUID) -> [String] {
+        gestures.filter { $0.action == .snippet(id) }.map { "the “\($0.name)” shape" }
+            + (buttonRow ?? []).enumerated().filter { $0.element == .snippet(id) }.map { "button slot \($0.offset + 1)" }
+    }
+
+    /// The snippet goes with its shapes; its button slot takes a default button that is not already there.
+    mutating func removeSnippet(_ id: UUID) {
+        snippets.removeAll { $0.id == id }
+        gestures.removeAll { $0.action == .snippet(id) }
+        if var row = buttonRow, let i = row.firstIndex(of: .snippet(id)), let spare = Layout.defaultRow.first(where: { !row.contains($0) }) {
+            row[i] = spare
+            buttonRow = row
+        }
+    }
 }
 
 /// A shape drawn in the middle of the pad. `samples` are the strokes the user drew when teaching it.
@@ -72,6 +151,7 @@ enum ActionSpec: Codable, Hashable {
     case breathe, speed, contacts, aiLimits, cards, tasks, serverMonitor, pickColor, chat
     case undo, redo, copy, paste, selectAll, screenshot, spotlight, newTab, closeTab, lockScreen, missionControl
     case snippet(UUID)
+    case snippets          // the searchable list on the pad
     case shutDown
     case widget(String)   // file name in the widgets folder; on the shelf only, never saved
 
@@ -92,6 +172,7 @@ enum ActionSpec: Codable, Hashable {
         case .pickColor: "Color Picker"
         case .contacts: "Favorites"
         case .tasks: "My Tasks"
+        case .snippets: "Snippets"
         case .chat: "ASAP Chat"
         case .cards: "Cards"
         case .aiLimits: "AI Limits"
@@ -147,6 +228,7 @@ enum ActionSpec: Codable, Hashable {
         case .pickColor: "eyedropper"
         case .contacts: "person.2.fill"
         case .tasks: "checklist"
+        case .snippets: "text.quote"
         case .chat: "bubble.left.and.bubble.right"
         case .cards: "creditcard.fill"
         case .aiLimits: "sparkles"
@@ -161,7 +243,7 @@ enum ActionSpec: Codable, Hashable {
 
     /// Every action a button or gesture can be given, snippets and running apps included.
     static func palette() -> [ActionSpec] {
-        let fixed: [ActionSpec] = [.playPause, .next, .previous, .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .pickColor, .chat, .undo, .redo, .copy, .paste, .selectAll, .screenshot, .spotlight, .newTab, .closeTab, .lockScreen, .missionControl, .shutDown]
+        let fixed: [ActionSpec] = [.playPause, .next, .previous, .screenDraw, .presenterNotes, .miniGames, .mirror, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .snippets, .serverMonitor, .pickColor, .chat, .undo, .redo, .copy, .paste, .selectAll, .screenshot, .spotlight, .newTab, .closeTab, .lockScreen, .missionControl, .shutDown]
         let snippets = Store.shared.config.snippets.map { ActionSpec.snippet($0.id) }
         let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.bundleIdentifier).sorted().map { ActionSpec.openApp($0) }
         let folders = Store.shared.config.gestures.map(\.action)

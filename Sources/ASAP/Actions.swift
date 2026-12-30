@@ -2,11 +2,11 @@ import AppKit
 import AudioToolbox
 
 enum Actions {
-    /// Runs a button or gesture action. `.screenDraw`, `.mirror`, `.miniGames`, `.musicCards`, `.timer`, `.breathe`, `.speed`, `.contacts`, `.cards`, `.aiLimits`, `.tasks`, `.serverMonitor`, `.widget` and `.presenterNotes` are the Controller's and are ignored here.
+    /// Runs a button or gesture action. `.screenDraw`, `.mirror`, `.miniGames`, `.musicCards`, `.timer`, `.breathe`, `.speed`, `.contacts`, `.cards`, `.aiLimits`, `.tasks`, `.snippets`, `.serverMonitor`, `.widget` and `.presenterNotes` are the Controller's and are ignored here.
     static func perform(_ a: ActionSpec) {
         switch a {
         case .playPause: mediaKey(16); case .next: mediaKey(17); case .previous: mediaKey(18)   // NX_KEYTYPE_PLAY, NEXT, PREVIOUS
-        case .screenDraw, .mirror, .miniGames, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .serverMonitor, .pickColor, .chat, .presenterNotes, .widget: break
+        case .screenDraw, .mirror, .miniGames, .musicCards, .timer, .breathe, .speed, .contacts, .cards, .aiLimits, .tasks, .snippets, .serverMonitor, .pickColor, .chat, .presenterNotes, .widget: break
         case .undo: key(6, .maskCommand); case .redo: key(6, [.maskCommand, .maskShift])
         case .copy: key(8, .maskCommand); case .paste: key(9, .maskCommand); case .selectAll: key(0, .maskCommand)
         case .screenshot: key(20, [.maskCommand, .maskShift])       // ⇧⌘3, the whole screen
@@ -14,7 +14,7 @@ enum Actions {
         case .newTab: key(17, .maskCommand); case .closeTab: key(13, .maskCommand)
         case .lockScreen: key(12, [.maskCommand, .maskControl])      // ⌃⌘Q
         case .missionControl: NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Mission Control.app"))
-        case .snippet(let id): if let s = Store.shared.config.snippets.first(where: { $0.id == id }) { type(s.text) }
+        case .snippet(let id): if let s = Store.shared.config.snippets.first(where: { $0.id == id }) { insert(s.text) }
         // The system dialog, not an immediate shutdown: a stray stroke must not lose work.
         case .shutDown: NSAppleScript(source: "tell application \"loginwindow\" to «event aevtrsdn»")?.executeAndReturnError(nil)
         case .openFolder(let p): NSWorkspace.shared.open(URL(fileURLWithPath: p))
@@ -40,16 +40,31 @@ enum Actions {
         }
     }
 
-    /// Types text into the front app. Flags are cleared so the hold key being down does not turn letters into shortcuts.
-    static func type(_ text: String) {
-        for chunk in text.map { String($0) } {
-            var utf16 = Array(chunk.utf16)
-            for down in [true, false] {
-                let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
-                e?.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: &utf16)
-                e?.flags = []
-                e?.post(tap: .cghidEventTap)
-            }
+    /// The clipboard as it was, while a snippet is borrowing it.
+    private static var borrowed: (items: [NSPasteboardItem], change: Int)?
+
+    /// Pastes a snippet into the front app, then gives the clipboard back.
+    static func insert(_ snippet: String) {
+        let board = NSPasteboard.general
+        // A second snippet before the first has given it back must not save the first as "yours".
+        let items = borrowed.flatMap { $0.change == board.changeCount ? $0.items : nil } ?? (board.pasteboardItems ?? []).map { item in
+            let copy = NSPasteboardItem()
+            for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
+            return copy
+        }
+        board.clearContents()
+        board.setString(snippet, forType: .string)
+        board.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))   // clipboard histories skip it
+        let change = board.changeCount
+        borrowed = (items, change)
+        key(9, .maskCommand)
+        // The paste is only posted: give the app a moment before taking the text away.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            guard borrowed?.change == change else { return }   // a later snippet has it now
+            borrowed = nil
+            guard board.changeCount == change else { return }   // something else was copied meanwhile: that stays
+            board.clearContents()
+            board.writeObjects(items)
         }
     }
 

@@ -7,16 +7,16 @@ final class LayoutTests: XCTestCase {
     func testFourParts() {
         XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.05, y: 0.5))].title, "Brightness")
         XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.95, y: 0.5))].title, "Volume")
-        XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.2, y: 0.65))].title, "Previous")
-        XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.4, y: 0.65))].title, "Play / Pause")
-        XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.6, y: 0.65))].title, "Next")
-        XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.8, y: 0.75))].title, "Draw")
+        XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.2, y: 0.85))].title, "Previous")
+        XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.4, y: 0.85))].title, "Play / Pause")
+        XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.6, y: 0.85))].title, "Next")
+        XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.8, y: 0.85))].title, "Draw")
         XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.5, y: 0.4))].kind, .pad)
     }
 
     func testButtonRowScales() {
         let one = Layout.zones(buttons: [.copy])
-        XCTAssertEqual(one[Layout.zone(in: one, at: CGPoint(x: 0.5, y: 0.65))].title, "Copy")
+        XCTAssertEqual(one[Layout.zone(in: one, at: CGPoint(x: 0.5, y: 0.85))].title, "Copy")
         let eight = Layout.zones(buttons: Array(repeating: .copy, count: 8))
         XCTAssertEqual(eight.count, 2 + 6 + 4 + 1)   // 4 to a page, under the shelf of 6
     }
@@ -28,14 +28,24 @@ final class LayoutTests: XCTestCase {
     }
 
     func testSliderValue() {
-        XCTAssertEqual(Layout.sliderValue(in: zones, at: CGPoint(x: 0.05, y: Layout.shelfY / 2), zone: 0), 0.5, accuracy: 0.001)
+        XCTAssertEqual(Layout.sliderValue(in: zones, at: CGPoint(x: 0.05, y: 0.5), zone: 0), 0.5, accuracy: 0.001)
         XCTAssertEqual(Layout.sliderValue(in: zones, at: CGPoint(x: 0.05, y: -1), zone: 0), 0)
-        XCTAssertEqual(Layout.sliderValue(in: zones, at: CGPoint(x: 0.95, y: Layout.shelfY), zone: 1), 1)
+        XCTAssertEqual(Layout.sliderValue(in: zones, at: CGPoint(x: 0.95, y: 1), zone: 1), 1)
     }
 
-    func testShelfIsAboveTheLayoutsButtons() {
-        XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.05, y: 0.95))].title, "Timer")
-        XCTAssertEqual(zones[Layout.zone(in: zones, at: CGPoint(x: 0.99, y: 0.95))].title, "Screenshot")
+    func testDockIsOffTheTrackpad() {   // the outline is the whole trackpad, up to its top edge
+        for x in stride(from: 0.0, through: 1, by: 0.02) {
+            if case .button(let a) = zones[Layout.zone(in: zones, at: CGPoint(x: x, y: 1))].kind { XCTAssertTrue(Layout.defaultRow.contains(a)) }
+        }
+        XCTAssertEqual(Layout.point(CGPoint(x: 0, y: 1)), Layout.box.origin)
+        XCTAssertEqual(Layout.point(CGPoint(x: 1, y: 0)), CGPoint(x: Layout.box.maxX, y: Layout.box.maxY))
+    }
+
+    func testOnlyThePadMovesThePointer() {
+        func landed(_ x: Double, _ y: Double) -> Int { Layout.zone(in: zones, at: CGPoint(x: x, y: y)) }
+        XCTAssertTrue(Layout.movesPointer(in: zones, landed: [landed(0.5, 0.3)]))
+        XCTAssertFalse(Layout.movesPointer(in: zones, landed: [landed(0.4, 0.85)]))
+        XCTAssertFalse(Layout.movesPointer(in: zones, landed: []))
     }
 
     func testTileIDsAreUnique() {   // the pad tells tiles apart by them

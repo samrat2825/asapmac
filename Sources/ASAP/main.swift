@@ -36,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let settings = menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         // macOS 27 puts a gear on this one item, which indents it past its neighbours. By name, so older SDKs still build.
         if settings.responds(to: Selector(("setPreferredImageVisibility:"))) { settings.setValue(2, forKey: "preferredImageVisibility") }   // .hidden
+        menu.addItem(withTitle: "Edit Layout…", action: #selector(editLayout), keyEquivalent: "")
+        menu.addItem(withTitle: "Replay Welcome Tour", action: #selector(replayWelcome), keyEquivalent: "")
         services.addItems(to: menu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit ASAP", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -43,32 +45,78 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         item.menu = menu
         NSApp.mainMenu = Self.editMenu()
         controller.onRun = { [weak self] action in self?.services.opened(action) }
-        controller.onOpenLayout = { [weak self] in self?.showSettings(tab: 1) }
         controller.onTried = { [weak self] in self?.onboarding.tried.insert($0) }
+        controller.openSettings = { [weak self] in
+            guard let self else { return }
+            if controller.locked { controller.setLocked(false) }   // or it would cover Settings
+            showSettings(tab: 0)
+        }
         controller.start(prompt: !firstRun)
         services.start(ask: !firstRun)
         if firstRun { openWelcome() }
     }
 
+    /// Unlocked first: the pad floats above every window, so it would cover Settings.
+    @objc private func editLayout() {
+        controller.closeGesture()
+        if controller.locked { controller.setLocked(false) }
+        showSettings(tab: 1)
+    }
+
+    @objc private func replayWelcome() {
+        onboarding.step = .welcome
+        onboarding.tried = []
+        onboarding.picked = nil
+        if welcome == nil { openWelcome() } else { showWindow(welcome) }
+    }
+
+    private var slot: CGRect?   // the welcome window's pad, from the top left of its content
+
     private func openWelcome() {
-        let view = WelcomeView(model: onboarding, usage: services.usage, openSettings: { [weak self] in
-            Controller.askPermission()   // puts ASAP in the list
-            self?.openSystemSettings()
-        }, finish: { [weak self] in
+        let size = WelcomeView.size
+        let visible = NSScreen.main?.visibleFrame.size ?? size
+        let k = min(1, visible.width / size.width, visible.height / size.height)
+        let unlock = { [controller] in controller.closeGesture(); if controller.locked { controller.setLocked(false) } }
+        let view = WelcomeView(model: onboarding, pad: controller.state, usage: services.usage, spotify: controller.spotifyControl, scale: k, anchor: { [weak self] rect in
+            self?.slot = rect
+            self?.anchorPad()
+        }, openPane: { pane in
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!)
+        }, unlockPad: unlock, close: { [weak self] in
             Onboarding.done()
             self?.welcome?.close()
         })
-        let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: size.width * k, height: size.height * k),
+                         styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         w.title = "Welcome to ASAP"
-        w.contentView = NSHostingView(rootView: view.font(Theme.font(13)))
+        w.titleVisibility = .hidden
+        w.titlebarAppearsTransparent = true
+        w.toolbar = NSToolbar()   // an empty one, which sets the traffic lights in from the corner as the design has them
+        w.toolbarStyle = .unified
+        w.appearance = NSAppearance(named: .darkAqua)
+        w.backgroundColor = .black
+        w.isMovableByWindowBackground = true
+        let host = NSHostingView(rootView: view.font(Theme.font(13)).ignoresSafeArea())
+        host.sizingOptions = []
+        w.contentView = host
+        w.setContentSize(NSSize(width: size.width * k, height: size.height * k))
         w.isReleasedWhenClosed = false
         w.delegate = self
-        // At the left: the pad comes up at the bottom centre and would cover its buttons.
-        w.setContentSize(NSSize(width: 480, height: 540))
-        if let f = NSScreen.main?.visibleFrame { w.setFrameOrigin(NSPoint(x: f.minX + 40, y: f.midY - w.frame.height / 2)) } else { w.center() }
+        w.center()
         welcome = w
         showWindow(w)
     }
+
+    /// Only while the welcome is the window being used: elsewhere the pad comes up where it always does.
+    private func anchorPad() {
+        guard let welcome, welcome.isKeyWindow, let slot, let content = welcome.contentView else { return controller.anchor(nil) }
+        let frame = welcome.convertToScreen(content.convert(content.bounds, to: nil))
+        controller.anchor(CGRect(x: frame.minX + slot.minX, y: frame.maxY - slot.maxY, width: slot.width, height: slot.height))
+    }
+
+    func windowDidBecomeKey(_ note: Notification) { if note.object as? NSWindow === welcome { anchorPad() } }
+    func windowDidResignKey(_ note: Notification) { if note.object as? NSWindow === welcome { controller.anchor(nil) } }
+    func windowDidMove(_ note: Notification) { if note.object as? NSWindow === welcome { anchorPad() } }
 
     private func showWindow(_ window: NSWindow?) {
         guard let window else { return }
@@ -78,6 +126,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     /// Closed early with the permission in place: they know their way, so it does not come back. Without it, it does.
     func windowWillClose(_ note: Notification) {
+        guard note.object as? NSWindow === welcome else { return }
+        controller.closeGesture()
+        if controller.locked { controller.setLocked(false) }   // or it would sit over Settings
+        controller.anchor(nil)
+        slot = nil
         guard controller.permitted else { return }   // kept, so opening the app again shows it
         Onboarding.done()
         welcome = nil

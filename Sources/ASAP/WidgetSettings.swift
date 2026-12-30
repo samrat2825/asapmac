@@ -1,58 +1,109 @@
 import SwiftUI
 
-/// Settings → Widgets: make one from a link or a curl command, without writing anything.
+/// Settings → Widgets: add a ready-made one, or make one from a link or a curl command, without writing anything.
 struct WidgetsTab: View {
     let controller: Controller
     @State private var files: [String] = []
-    @State private var selected: String?
+    @State private var added: [String: String] = [:]   // catalogue id -> file
+    @State private var query = ""
+    @State private var category: CatalogueWidget.Category?
     @State private var editing: Editing?
     @State private var removing: String?
+    @State private var problem: String?
 
     private struct Editing: Identifiable { let id = UUID(); var file: String? }
 
-    private var chosen: String? { selected.flatMap { files.contains($0) ? $0 : nil } }
-    private var chosenWidget: WebWidget? { chosen.flatMap { WebWidget.load(Widgets.folder.appending(path: $0)) } }
+    private func name(_ file: String) -> String { (file as NSString).deletingPathExtension }
+    private var mine: [String] { files.filter { query.isEmpty || name($0).localizedStandardContains(query) } }
+    private var shown: [CatalogueWidget] { CatalogueWidget.all.filter { $0.matches(query, in: category) } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
-            SettingsSection(title: "Widgets") {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Your own numbers and graphs, on the shelf after the built-in buttons.").font(Theme.font(12)).foregroundStyle(Theme.detail)
-                        .padding(.horizontal, 12)
-                    List(files, id: \.self, selection: $selected) { file in
-                        HStack {
-                            Image(systemName: "chart.xyaxis.line")
-                            Text((file as NSString).deletingPathExtension).font(Theme.font(16, .medium))
-                            Spacer()
-                            if !file.hasSuffix("." + WebWidget.fileExtension) { Text("Script").font(Theme.font(12)).foregroundStyle(Theme.dim) }
-                        }
-                        .padding(.vertical, 4)
+        SettingsPage {
+            HStack(spacing: 12) {
+                TextField("Search widgets", text: $query, prompt: Text("Search widgets")).labelsHidden().field()
+                Dropdown(name: "Category", selection: $category, options: [nil] + CatalogueWidget.Category.allCases.map { Optional($0) }) { $0?.rawValue ?? "All categories" }
+            }
+            SettingsSection(title: "Your widgets") {
+                SettingsCard {
+                    Text("Arrange or hide them in Layout.").font(Theme.font(12)).foregroundStyle(Theme.detail)
+                    if mine.isEmpty {
+                        SettingsDivider()
+                        Text(files.isEmpty ? "No widgets yet. Add one below, or create your own." : "None of yours match.").font(Theme.font(14)).foregroundStyle(Theme.dim)
                     }
-                    .card()
-                    .overlay { if files.isEmpty { Text("No widgets yet. Click + to make one.").font(Theme.font(14)).foregroundStyle(Theme.dim) } }
-                    ListBar(canRemove: chosenWidget != nil, add: { editing = Editing() }, remove: { removing = chosen }) {
-                        Button("Edit…") { editing = Editing(file: chosen) }.disabled(chosenWidget == nil)
+                    ForEach(mine, id: \.self) { file in
+                        SettingsDivider()
+                        HStack(spacing: 12) {
+                            Image(systemName: "chart.xyaxis.line").frame(width: 20)
+                            Text(name(file)).font(Theme.font(16, .medium))
+                            Spacer()
+                            if file.hasSuffix("." + WebWidget.fileExtension) {
+                                Button("Edit…") { editing = Editing(file: file) }.buttonStyle(SettingsButton(size: 14))
+                                Button("Remove", role: .destructive) { removing = file }.buttonStyle(SettingsButton(size: 14))
+                            } else {
+                                Text("Script").font(Theme.font(12)).foregroundStyle(Theme.dim)
+                            }
+                        }
+                    }
+                    SettingsDivider()
+                    HStack(spacing: 12) {
+                        Button("Create your own…") { editing = Editing() }.buttonStyle(SettingsButton(kind: .filled, size: 14))
                         Spacer()
                         Button("Open Scripts Folder…") {
                             try? FileManager.default.createDirectory(at: Widgets.folder, withIntermediateDirectories: true)
                             NSWorkspace.shared.open(Widgets.folder)
                         }
+                        .buttonStyle(SettingsButton(size: 14))
+                    }
+                }
+            }
+            SettingsSection(title: "Catalogue") {
+                SettingsCard {
+                    if let problem { Text(problem).font(Theme.font(14)).foregroundStyle(.red) }
+                    if shown.isEmpty { Text("Nothing matches. Create your own from any link.").font(Theme.font(14)).foregroundStyle(Theme.dim) }
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
+                        if i > 0 { SettingsDivider() }
+                        HStack(spacing: 12) {
+                            Image(systemName: item.symbol).frame(width: 20)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.name).font(Theme.font(16, .medium))
+                                Text("\(item.category.rawValue) · \(item.summary)").font(Theme.font(12)).foregroundStyle(Theme.dim)
+                            }
+                            Spacer()
+                            if added[item.id] != nil {
+                                Text("Added").font(Theme.font(14)).foregroundStyle(Theme.dim).padding(.horizontal, 12)
+                            } else {
+                                Button("Add") { add(item) }.buttonStyle(SettingsButton(kind: .filled, size: 14)).accessibilityLabel("Add \(item.name)")
+                            }
+                        }
                     }
                 }
             }
         }
-        .padding([.horizontal, .bottom], 24).padding(.top, 8)
         .onAppear(perform: reload)
         .sheet(item: $editing, onDismiss: reload) { WidgetEditor(file: $0.file) }
-        .confirmationDialog("Remove “\(((removing ?? "") as NSString).deletingPathExtension)”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+        .confirmationDialog("Remove “\(name(removing ?? ""))”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) {
-                if let removing { WebWidget.load(Widgets.folder.appending(path: removing))?.delete(removing) }
+                if let removing, let widget = WebWidget.load(Widgets.folder.appending(path: removing)) {
+                    widget.delete(removing)
+                    Store.shared.config.replaceWidget(removing, with: nil)
+                }
                 reload()
             }
         }
     }
 
-    private func reload() { files = Widgets.list() }
+    private func add(_ item: CatalogueWidget) {
+        let widget = WebWidget(number: item.number, list: item.list, template: item.id)
+        problem = widget.save(WebRequest(url: item.link), as: item.name, replacing: nil) == nil ? "Couldn’t save it to the Keychain." : nil
+        reload()
+    }
+
+    private func reload() {
+        files = Widgets.list()
+        added = Dictionary(files.compactMap { file in WebWidget.load(Widgets.folder.appending(path: file))?.template.map { ($0, file) } }) { a, _ in a }
+        Layout.widgets = files.map { .widget($0) }
+        controller.layoutChanged()
+    }
 }
 
 /// Paste, get the data, pick what to show, save.
@@ -72,11 +123,7 @@ struct WidgetEditor: View {
     @State private var problem: String?
     @State private var busy = false
 
-    private static let examples: [(name: String, link: String, number: [String]?, list: [String]?)] = [
-        ("Bitcoin, 24 hours", "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1", nil, ["prices", "*", "1"]),
-        ("Mumbai temperature", "https://api.open-meteo.com/v1/forecast?latitude=19.07&longitude=72.88&hourly=temperature_2m&current=temperature_2m&forecast_days=1", ["current", "temperature_2m"], ["hourly", "temperature_2m", "*"]),
-        ("GitHub stars", "https://api.github.com/repos/apple/swift", ["stargazers_count"], nil),
-    ]
+    private static let examples = ["bitcoin", "temperature-Mumbai", "stars-swiftlang/swift"].compactMap { id in CatalogueWidget.all.first { $0.id == id } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -90,7 +137,7 @@ struct WidgetEditor: View {
                             SettingsDivider()
                             box("Paste a link or a curl command", $pasted, height: 72)
                             HStack(spacing: 12) {
-                                Menu { ForEach(Self.examples, id: \.name) { e in Button(e.name) { use(e) } } } label: {
+                                Menu { ForEach(Self.examples) { e in Button(e.name) { use(e) } } } label: {
                                     DropdownLabel(title: "Try an example", width: nil)
                                 }
                                 .menuStyle(.button).buttonStyle(SettingsPressStyle()).menuIndicator(.hidden).fixedSize()
@@ -192,7 +239,7 @@ struct WidgetEditor: View {
         }
     }
 
-    private func use(_ example: (name: String, link: String, number: [String]?, list: [String]?)) {
+    private func use(_ example: CatalogueWidget) {
         if name.isEmpty { name = example.name }
         pasted = example.link
         widget.number = example.number
@@ -248,6 +295,8 @@ struct WidgetEditor: View {
     private func save() {
         // What was tried is what gets saved: fields changed since need another Get Data.
         guard fetched == request else { problem = "You changed the details. Click Get Data again before saving."; return }
-        if widget.save(request, as: name, replacing: file) { dismiss() } else { problem = "Couldn’t save it to the Keychain." }
+        guard let saved = widget.save(request, as: name, replacing: file) else { problem = "Couldn’t save it to the Keychain."; return }
+        if let file, saved != file { Store.shared.config.replaceWidget(file, with: saved) }
+        dismiss()
     }
 }

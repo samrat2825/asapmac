@@ -7,11 +7,14 @@ import SwiftUI
     var clicked: ActionSpec?              // its tile answers for a moment
     var levels: [Dial: Double] = [:]
     var stroke: [CGPoint] = []
+    var gesturing = false       // the gesture trackpad is up instead of the pad
     var ending: StrokeEnd?      // the line just drawn, on its way out
     var message: String?
     var messageFrom = 0.0       // how far to the side the message slides in from
     var stretch = 0.0           // how far the shelf is pulled past its end
     var away = false            // the pad is off screen, ready to arrive again
+    var bare = false            // drawn without the pet, inside the welcome window
+    @ObservationIgnored var anchor: CGRect?   // the screen rect the pad comes up over, instead of the user's placement
     var locked = false
     var page = 0
     var pages = 1
@@ -30,16 +33,17 @@ import SwiftUI
     var shown = false         // the pad is on screen, so the mascot may move
     var turning = false                  // the pad is mid-flip
     var busy: Bool { turning || game != nil || screen != nil }
-    var formUp: Bool { switch screen { case .cardForm, .contactForm, .taskForm, .notesForm, .chat: true; default: false } }
+    var formUp: Bool { switch screen { case .cardForm, .contactForm, .taskForm, .notesForm, .chat, .snippets: true; default: false } }
     var flip = 0.0            // degrees the pad is turned, for going between the cards and the form on their back
     // What a click or drag with the pointer does. Set by the Controller.
     @ObservationIgnored var press: (ActionSpec) -> Void = { _ in }
-    @ObservationIgnored var editLayout: () -> Void = {}
+    @ObservationIgnored var insertSnippet: (Snippet) -> Void = { _ in }
     @ObservationIgnored var slide: (Dial, Double) -> Void = { _, _ in }
     @ObservationIgnored var turn: (Int) -> Void = { _ in }
     @ObservationIgnored var pick: (TimerChoice) -> Void = { _ in }
     @ObservationIgnored var jump: () -> Void = {}
     @ObservationIgnored var closeScreen: () -> Void = {}
+    @ObservationIgnored var closeGesture: () -> Void = {}
     @ObservationIgnored var addFavorite: () -> Void = {}
     @ObservationIgnored var closeForm: () -> Void = {}
     @ObservationIgnored var addEntry: () -> Void = {}   // a task or a presenter note
@@ -55,7 +59,7 @@ import SwiftUI
 
 struct StrokeEnd: Equatable { let id = UUID(); let points: [CGPoint]; let matched: Bool }
 
-enum PadScreen: Equatable { case breathing(since: Date), contacts, cards, cardForm(PaymentCard?), contactForm, notes, notesForm(Int?), tasks, taskForm, chat }
+enum PadScreen: Equatable { case breathing(since: Date), contacts, cards, cardForm(PaymentCard?), contactForm, notes, notesForm(Int?), tasks, taskForm, chat, snippets }
 
 /// The pad as drawn in Figma, at `Layout.size`: the shelf of features above the outlined trackpad area.
 struct PadView: View {
@@ -107,9 +111,15 @@ struct PadView: View {
                         let card = CardStore.shared.revealed ? CardStore.shared.current : nil
                         PillButton(title: card == nil ? "Add Cards" : "Edit", fill: .black) { state.editCard(card) }
                     }) { CardsView() }
-                case .cardForm, .contactForm, .taskForm, .notesForm, .chat:
+                case .cardForm, .contactForm, .taskForm, .notesForm, .chat, .snippets:
                     EmptyView()   // drawn by the window, unscaled
                 }
+            } else if state.gesturing {
+                PillButton { state.closeGesture() }.offset(x: (box.width - 520) / 2, y: box.minY - 40)
+                GestureSurface()
+                    .frame(width: box.width, height: box.height)
+                    .offset(y: box.minY)
+                fingerLayer
             } else {
             Self.shape.fill(Color.black.opacity(Store.shared.config.opacity))   // readable on light and dark screens
                 // The outline is the lock state: dashed while the key holds the pad up, solid and lighter once locked.
@@ -122,32 +132,27 @@ struct PadView: View {
                 .frame(width: box.width, height: box.height)
                 .offset(y: box.minY)
             // The pet walks along the top of the shelf.
-            MascotView(mascot: mascot, moving: state.shown, pointer: state.pointer).offset(y: -Mascot.size.height)   // its feet on the shelf
+            if !state.bare { MascotView(mascot: mascot, moving: state.shown, pointer: state.pointer).offset(y: -Mascot.size.height) }   // its feet on the shelf
             // The shelf is a window onto a longer row: what runs past its ends is cut off.
             ZStack(alignment: .topLeading) { tiles(shelf: true) }
                 .offset(x: state.stretch)
                 .frame(width: size.width, height: 89, alignment: .topLeading)
                 .clipped()
             tiles(shelf: false)
+            if state.pages > 1 { dots(state.pages, state.page) { state.turn($0) }.position(x: size.width / 2, y: 206) }
+            fingerLayer
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// What follows the fingers, on either trackpad.
+    private var fingerLayer: some View {
+        let size = Layout.size
+        return ZStack(alignment: .topLeading) {
             FingerGlow(state: state)
             StrokeLine(points: state.stroke).stroke(Color.yellow, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             if let end = state.ending { StrokeEndView(end: end).id(end.id) }
-            // Edit Layout, in the draw area's bottom-right corner while locked. After the tiles, or the draw zone takes its clicks.
-            if state.locked && state.screen == nil && !state.timerMenu {
-                Button(action: state.editLayout) {
-                    HStack(spacing: 6) {
-                        SVGIcon(name: "settings-layout").frame(width: 12, height: 12)
-                        Text("Edit").font(Theme.font(12, .medium))
-                    }
-                    .foregroundStyle(Color(white: 0xE3 / 255))
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Color.black.opacity(0.65), in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color(white: 0x39 / 255), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .position(x: Layout.size.width - 140, y: Layout.size.height - 34)
-                .accessibilityLabel("Edit shelf and button row")
-            }
             ZStack {
                 if let m = state.message {
                     Text(m).font(Theme.font(17, .bold)).foregroundStyle(.white).id(m)
@@ -158,7 +163,6 @@ struct PadView: View {
             .frame(width: size.width, height: 40)
             .position(x: size.width / 2, y: 341)
             .allowsHitTesting(false)
-            if state.pages > 1 { dots(state.pages, state.page) { state.turn($0) }.position(x: size.width / 2, y: 206) }
             ZStack(alignment: .topLeading) {
                 if state.timerMenu {
                     TimerList(state: state).transition(.asymmetric(insertion: .scale(scale: 0.6, anchor: .topTrailing).combined(with: .opacity), removal: .identity))
@@ -166,16 +170,15 @@ struct PadView: View {
             }
             .animation(still ? nil : .spring(duration: 0.25, bounce: 0.2), value: state.timerMenu)
             .offset(x: -135)
-            }
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
     private func tiles(shelf: Bool) -> some View {
         // Told apart by what they do, not by place: scrolling drops tiles off the ends and the rest must stay themselves.
         ForEach(Array(state.zones.enumerated()).filter { ($0.element.frame.minY < Layout.box.minY) == shelf }, id: \.element.id) { i, z in
             let here = !state.away || still
-            ZoneView(zone: z, active: state.activeZone == i, levels: state.levels, shelf: shelf, clicked: state.clicked.map { z.kind == .button($0) } == true, playing: state.playing())
+            ZoneView(zone: z, active: state.activeZone == i, levels: state.levels, shelf: shelf, onBlack: state.bare, clicked: state.clicked.map { z.kind == .button($0) } == true, playing: state.playing())
                 .frame(width: z.frame.width, height: z.frame.height)
                 .opacity(shelf && state.timerMenu && z.kind != .button(.timer) ? 0.5 : 1)
                 .contentShape(Rectangle())
@@ -188,10 +191,6 @@ struct PadView: View {
                         if case .button(let a) = z.kind, CGRect(origin: .zero, size: z.frame.size).contains(v.location),
                            (0...Layout.size.width).contains(z.frame.minX + v.location.x) { state.press(a) }
                     })
-                // Double-click on a locked pad's button: the first click has already run it, the second undoes a toggle.
-                .simultaneousGesture(TapGesture(count: 2).onEnded {
-                    if state.locked, case .button = z.kind { state.editLayout() }
-                })
                 // The shelf's tiles arrive one just after another.
                 .offset(y: shelf && !here ? 12 : 0)
                 .animation(here && !still ? .smooth(duration: 0.22).delay(Double(max(i - 2, 0)) * 0.02) : nil, value: here)
@@ -206,6 +205,29 @@ struct PadView: View {
                     .padding(4).contentShape(Rectangle()).onTapGesture { pick(i) }
             }
         }
+    }
+}
+
+/// The gesture trackpad as drawn in Figma: rows of dots and a line of help.
+private struct GestureSurface: View {
+    private static let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+    private static let row = Icons.load("gesture-dots")   // 580 × 10
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(Store.shared.config.opacity)
+            VStack(spacing: 0) {
+                if let row = Self.row { ForEach(0..<38, id: \.self) { _ in Image(nsImage: row).frame(width: 580, height: 10) } }
+            }
+            .frame(width: 580, height: 380, alignment: .top)
+            .frame(maxHeight: .infinity)
+            .offset(x: 3.5, y: 0.5)
+            Text("Draw gesture to do action").font(Theme.font(12)).foregroundStyle(Color(white: 2.0 / 3)).frame(height: 18).padding(.bottom, 19)
+        }
+        .clipShape(Self.shape)
+        .overlay(Self.shape.strokeBorder(Color(white: 91.0 / 255), lineWidth: 1.5))
+        .accessibilityElement()
+        .accessibilityLabel("Gesture trackpad. Draw a gesture to do an action.")
     }
 }
 
@@ -225,7 +247,7 @@ private struct FingerGlow: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onChange(of: state.finger, initial: true) {
-                if let p = state.finger { at = CGPoint(x: p.x * Layout.size.width, y: (1 - p.y) * Layout.size.height) }
+                if let p = state.finger { at = Layout.point(p) }
             }
     }
 }
@@ -235,7 +257,7 @@ private struct StrokeLine: Shape {
     let points: [CGPoint]
     func path(in _: CGRect) -> Path {
         var path = Path()
-        let pts = points.map { CGPoint(x: $0.x * Layout.size.width, y: (1 - $0.y) * Layout.size.height) }
+        let pts = points.map(Layout.point)
         if let first = pts.first { path.move(to: first); pts.dropFirst().forEach { path.addLine(to: $0) } }
         return path
     }
@@ -415,6 +437,7 @@ struct ZoneView: View {
     let active: Bool
     let levels: [Dial: Double]
     var shelf = false
+    var onBlack = false   // over the welcome window, where the shelf's usual black would not show
     var clicked = false
     var playing = false
     @Environment(\.accessibilityReduceMotion) private var still
@@ -456,7 +479,7 @@ struct ZoneView: View {
             }
         }
         // The shelf has no pad behind it: its tiles take the pad's own dark fill, as in Figma.
-        .background(shelf ? Color.black.opacity(Store.shared.config.opacity) : .clear, in: shape)
+        .background(shelf ? onBlack ? Theme.line : Color.black.opacity(Store.shared.config.opacity) : .clear, in: shape)
         .foregroundStyle(.white)
         .scaleEffect(clicked && !still ? 0.96 : 1)
         .animation(still ? nil : clicked ? .smooth(duration: 0.09) : .spring(duration: 0.26, bounce: 0.45), value: clicked)
@@ -491,6 +514,8 @@ private struct PadWindowView: View {
                 .frame(width: width, height: height)
             if state.screen == .chat {
                 ChatView(k: s) { state.closeScreen() }
+            } else if state.screen == .snippets {
+                SnippetsView(k: s, close: { state.closeScreen() }, insert: { state.insertSnippet($0) })
             } else if state.screen == .taskForm {
                 TasksView(k: s, adding: true) { state.closeForm() }   // the same size as the list it came from
             } else if case .notesForm(let note) = state.screen {
@@ -563,7 +588,7 @@ final class Overlay {
     func shelfContains(_ p: NSPoint) -> Bool {
         let f = panel.frame, s = state.scale
         let row = NSRect(x: f.minX + Self.margin * s, y: f.minY + (Layout.size.height - 89) * s, width: Layout.size.width * s, height: 89 * s)
-        return panel.isVisible && !state.busy && row.contains(p)
+        return panel.isVisible && !state.busy && !state.gesturing && row.contains(p)
     }
 
     /// Keeps the pad out of screenshots and shares while it shows something secret. Newer capture APIs may ignore this.
@@ -587,6 +612,7 @@ final class Overlay {
         let wide = Layout.size.width + 2 * Self.margin
         var s: Double = c.scale * Layout.zoom
         if let f = screen { s = min(s, Double(f.width) / wide, (Double(f.height) - 16) / (Double(Layout.size.height) + Self.headroom)) }
+        if let anchor = state.anchor { s = anchor.width / Layout.size.width }
         if state.formUp { s = max(s, 0.6) }   // the back has a smallest size
         state.scale = s
         panel.setContentSize(NSSize(width: wide * s, height: (Layout.size.height + Self.headroom) * s))
@@ -594,7 +620,7 @@ final class Overlay {
             var x: CGFloat = f.midX - wide * s / 2
             if c.placement == .left { x = f.minX }
             if c.placement == .right { x = f.maxX - (wide - Self.margin) * s - 40 }
-            panel.setFrameOrigin(NSPoint(x: x, y: f.minY + 16))
+            panel.setFrameOrigin(state.anchor.map { NSPoint(x: $0.midX - wide * s / 2, y: $0.minY) } ?? NSPoint(x: x, y: f.minY + 16))
         }
         panel.presentMacPadPanel()
         if !state.shown { state.shown = true }

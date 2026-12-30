@@ -16,4 +16,21 @@ final class HoldComboTests: XCTestCase {
         let three = [HoldCombo(keys: [.function, .leftControl, .leftOption])]
         XCTAssertEqual(try JSONDecoder().decode([HoldCombo].self, from: JSONEncoder().encode(three)), three)
     }
+
+    func testTheLongerComboWins() {
+        let pad = HoldCombo.standard, gesture = HoldCombo.gestureStandard
+        func mode(_ raw: UInt64) -> HoldMode { HoldMode.of(CGEventFlags(rawValue: raw), pad: pad, gesture: gesture) }
+        XCTAssertEqual(mode(0), .none)
+        XCTAssertEqual(mode(0x10), .pad)
+        XCTAssertEqual(mode(0x10 | 0x40), .gesture)
+        XCTAssertEqual(mode(0x40), .none)
+        XCTAssertEqual(HoldMode.of(CGEventFlags(rawValue: 0x20), pad: pad, gesture: HoldCombo(keys: [.leftOption])), .gesture)
+    }
+
+    func testOldConfigHasTheStandardGestureKeys() throws {
+        var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Config())) as? [String: Any])
+        saved["gestureKey"] = nil
+        let config = try JSONDecoder().decode(Config.self, from: JSONSerialization.data(withJSONObject: saved))
+        XCTAssertEqual(config.gestureCombo, .gestureStandard)
+    }
 }

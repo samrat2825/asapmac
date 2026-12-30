@@ -216,6 +216,7 @@ struct WebWidget: Codable, Equatable {
     var number: [String]?
     var list: [String]?
     var newestFirst = false
+    var template: String?   // the catalogue entry it was added from
 
     static let fileExtension = "widget"
 
@@ -248,16 +249,16 @@ struct WebWidget: Codable, Equatable {
         return (out as? Data).flatMap { try? JSONDecoder().decode(WebRequest.self, from: $0) }
     }
 
-    func save(_ request: WebRequest, as name: String, replacing old: String?, in folder: URL = Widgets.folder) -> Bool {
-        guard let secret = try? JSONEncoder().encode(request), let mine = try? JSONEncoder().encode(self) else { return false }
+    func save(_ request: WebRequest, as name: String, replacing old: String?, in folder: URL = Widgets.folder) -> String? {
+        guard let secret = try? JSONEncoder().encode(request), let mine = try? JSONEncoder().encode(self) else { return nil }
         var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: secret] as CFDictionary)
         if status == errSecItemNotFound { status = SecItemAdd(query.merging([kSecValueData as String: secret]) { a, _ in a } as CFDictionary, nil) }
-        guard status == errSecSuccess else { return false }
+        guard status == errSecSuccess else { return nil }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = Self.fileName(for: name, in: folder, replacing: old)
-        guard (try? mine.write(to: folder.appending(path: file), options: .atomic)) != nil else { return false }
+        guard (try? mine.write(to: folder.appending(path: file), options: .atomic)) != nil else { return nil }
         if let old, old != file { try? FileManager.default.removeItem(at: folder.appending(path: old)) }
-        return true
+        return file
     }
 
     func delete(_ file: String, in folder: URL = Widgets.folder) {

@@ -19,9 +19,12 @@ final class Services: NSObject {
         super.init()
     }
 
-    private var form: URL? {
+    private var form: URL? { Self.form(Self.info("ASAPFeedbackURL")) }
+
+    /// A form's address with the app and macOS versions added.
+    static func form(_ address: String) -> URL? {
         let v = ProcessInfo.processInfo.operatingSystemVersion
-        return Feedback.url(Self.info("ASAPFeedbackURL"), app: Self.version, macOS: "\(v.majorVersion).\(v.minorVersion)")
+        return Feedback.url(address, app: version, macOS: "\(v.majorVersion).\(v.minorVersion)")
     }
 
     func addItems(to menu: NSMenu) {

@@ -30,6 +30,7 @@ enum HoldKey: String, Codable, CaseIterable {
 /// The one to three keys held together to turn the trackpad into the pad. Right ⌘ by default: nobody copies or pastes with it.
 struct HoldCombo: Codable, Equatable {
     static let standard = HoldCombo(keys: [.rightCommand])
+    static let gestureStandard = HoldCombo(keys: [.rightCommand, .rightOption])
     static let limit = 3
     var keys: [HoldKey]
 
@@ -38,6 +39,8 @@ struct HoldCombo: Codable, Equatable {
     func isHeld(_ flags: CGEventFlags) -> Bool { keys.allSatisfy { flags.rawValue & $0.bit != 0 } }
 
     init(keys: [HoldKey]) { self.keys = keys }
+
+    func isSame(as other: HoldCombo) -> Bool { Set(keys) == Set(other.keys) }
 
     // One key is written as a plain name, which is what versions up to 0.8 saved and can still read.
     init(from decoder: Decoder) throws {
@@ -49,5 +52,16 @@ struct HoldCombo: Codable, Equatable {
     func encode(to encoder: Encoder) throws {
         var value = encoder.singleValueContainer()
         if keys.count == 1 { try value.encode(keys[0]) } else { try value.encode(keys) }
+    }
+}
+
+/// What the keys held right now ask for. When both combinations are down, the longer one wins.
+enum HoldMode: Equatable {
+    case none, pad, gesture
+
+    static func of(_ flags: CGEventFlags, pad: HoldCombo, gesture: HoldCombo) -> HoldMode {
+        let drawing = gesture.isHeld(flags), showing = pad.isHeld(flags)
+        if drawing && (!showing || gesture.keys.count > pad.keys.count) { return .gesture }
+        return showing ? .pad : .none
     }
 }

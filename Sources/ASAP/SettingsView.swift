@@ -15,9 +15,8 @@ struct SettingsView: View {
 
     private static let pages: [(tag: Int, title: String, icon: String)] = [
         (0, "General", "settings-general"), (1, "Layout", "settings-layout"), (2, "Gestures", "settings-gestures"),
-        (3, "Snippets", "settings-snippets"), (5, "Widgets", "settings-widgets"), (6, "Servers", "settings-servers"),
+        (5, "Widgets", "settings-widgets"), (6, "Servers", "settings-servers"),
     ]
-    private static let repo = "https://github.com/samrat2825/asapmac"
 
     var body: some View {
         HStack(spacing: 0) {
@@ -41,7 +40,6 @@ struct SettingsView: View {
         switch tab {
         case 1: LayoutTab(store: store, controller: controller)
         case 2: GesturesTab(store: store, controller: controller)
-        case 3: SnippetsTab(store: store)
         case 5: WidgetsTab(controller: controller)
         case 6: ServerSettings(form: $server, onChange: { controller.serverSettingsChanged() })
         default: GeneralTab(store: store, usage: usage)
@@ -70,8 +68,8 @@ struct SettingsView: View {
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 12) {
                 if let feedback { item("Share Feedback", "settings-share", inset: 6, action: feedback) }
-                item("Report Bugs", "settings-bug", inset: 6) { open(Self.repo + "/issues/new") }
-                item("Help", "settings-help", inset: 6) { open(Self.repo + "#readme") }
+                item("Report Bugs", "settings-bug", inset: 6) { if let url = Services.form("https://tally.so/r/VpV8xl") { open(url.absoluteString) } }
+                item("Help", "settings-help", inset: 6) { open("https://asapmac.com/help") }
                 if !sidebarHidden, let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                     Text("ASAP v\(version)\(version.hasPrefix("0.") ? " (beta)" : "")").font(Theme.font(12)).foregroundStyle(Theme.dim).padding(6)
                 }
@@ -120,7 +118,7 @@ struct GeneralTab: View {
         SettingsPage {
             SettingsSection(title: "Activation") {
                 SettingsCard {
-                    HoldKeyRow(key: $store.config.holdKey, carded: true) {
+                    HoldKeyRow(key: $store.config.holdKey, other: store.config.gestureCombo, carded: true) {
                         AnyView(HStack(spacing: 8) {
                             Text("Hold shortcut key to show pad").font(Theme.font(12)).foregroundStyle(Theme.detail)
                             more("Show More", "Show Less", $activationMore)
@@ -129,6 +127,12 @@ struct GeneralTab: View {
                     if activationMore {
                         note("Hold to show the pad. Double-tap to lock it on, double-tap again to release. A locked pad can be clicked and dragged with the pointer.")
                     }
+                    SettingsDivider()
+                    ShortcutRow(title: "Settings", detail: "Opens this window.", shortcut: $store.config.settingsShortcut,
+                                standard: .settings, other: store.config.snippetShortcut ?? .snippets)
+                    SettingsDivider()
+                    ShortcutRow(title: "Snippets", detail: "Opens the list of snippets, and closes it again.", shortcut: $store.config.snippetShortcut,
+                                standard: .snippets, other: store.config.settingsShortcut ?? .settings)
                 }
             }
             SettingsSection(title: "Appearance") {
@@ -246,6 +250,9 @@ struct ListBar<Extra: View>: View {
 /// Shows the hold keys; "Change" takes whatever modifiers are pressed together, saved when they are let go.
 struct HoldKeyRow: View {
     @Binding var key: HoldCombo
+    var standard = HoldCombo.standard
+    let other: HoldCombo          // the other hold shortcut, which this one must differ from
+    var title = "Shortcuts"
     var carded = false
     var caption: () -> AnyView = { AnyView(EmptyView()) }   // under the carded row's title
     @State private var monitor: Any?
@@ -262,13 +269,13 @@ struct HoldKeyRow: View {
     @ViewBuilder private var card: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Shortcuts").font(Theme.font(16, .medium))
+                Text(title).font(Theme.font(16, .medium))
                 caption()
             }
             Spacer()
             Text(shown).font(Theme.font(14, .bold)).outlined().accessibilityLabel("Hold keys \(shown)")
-            if key != .standard {
-                Button("Reset") { key = .standard; stop() }.buttonStyle(SettingsButton()).help("Back to \(HoldCombo.standard.title)")
+            if key != standard && !standard.isSame(as: other) {
+                Button("Reset") { key = standard; stop() }.buttonStyle(SettingsButton()).help("Back to \(standard.title)")
             }
             Button(monitor == nil ? "Change" : "Cancel") { monitor == nil ? record() : stop() }.buttonStyle(SettingsButton(kind: .filled))
         }
@@ -281,7 +288,7 @@ struct HoldKeyRow: View {
                 .font(Theme.font(13, .semibold)).padding(.horizontal, 10).padding(.vertical, 3)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             Button(monitor == nil ? "Change…" : "Cancel") { monitor == nil ? record() : stop() }
-            if key != .standard { Button("Reset") { key = .standard; stop() }.help("Back to Right ⌘") }
+            if key != standard && !standard.isSame(as: other) { Button("Reset") { key = standard; stop() }.help("Back to \(standard.title)") }
         }
         .onDisappear { stop() }
         if monitor != nil { Text(hint).font(Theme.font(10)).foregroundStyle(.secondary) }
@@ -290,6 +297,7 @@ struct HoldKeyRow: View {
     private func record() {
         pressed = []
         hint = Self.prompt
+        Controller.recordingShortcut = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { event in
             if event.type == .keyDown {
                 if event.keyCode == 53 { stop() } else { hint = "Only ⌘, ⌥, ⌃, ⇧ and fn can be held. Esc cancels." }
@@ -301,6 +309,9 @@ struct HoldKeyRow: View {
             } else if pressed.count > HoldCombo.limit {
                 hint = "Three keys at most. Try again."
                 pressed = []
+            } else if !pressed.isEmpty, HoldCombo(keys: pressed).isSame(as: other) {
+                hint = "The other shortcut already uses that. Try again."
+                pressed = []
             } else if !pressed.isEmpty {
                 key = HoldCombo(keys: pressed)
                 stop()
@@ -310,7 +321,51 @@ struct HoldKeyRow: View {
     }
 
     private func stop() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
+        if let monitor { NSEvent.removeMonitor(monitor); Controller.recordingShortcut = false }
+        monitor = nil
+    }
+}
+
+/// A key shortcut; "Change" takes the next key pressed with ⌘, ⌥ or ⌃.
+struct ShortcutRow: View {
+    let title: String
+    let detail: String
+    @Binding var shortcut: Shortcut?
+    let standard: Shortcut
+    let other: Shortcut
+    @State private var monitor: Any?
+    @State private var hint = ShortcutRow.prompt
+    private static let prompt = "Press a key together with ⌃ or ⌥. Esc cancels."
+
+    var body: some View {
+        SettingsRow(title: title, detail: monitor == nil ? detail : hint) {
+            Text(monitor == nil ? (shortcut ?? standard).title : "Waiting…").font(Theme.font(14, .bold)).outlined()
+            if shortcut != nil && !standard.clashes(with: other) { Button("Reset") { shortcut = nil; stop() }.buttonStyle(SettingsButton()).help("Back to \(standard.title)") }
+            Button(monitor == nil ? "Change" : "Cancel") { monitor == nil ? record() : stop() }.buttonStyle(SettingsButton(kind: .filled))
+        }
+        .onDisappear { stop() }
+    }
+
+    private func record() {
+        hint = Self.prompt
+        Controller.recordingShortcut = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 { stop(); return nil }
+            let new = Shortcut(key: Int64(event.keyCode), flags: event.cgEvent?.flags ?? [], character: event.charactersIgnoringModifiers ?? "")
+            if let new, new.clashes(with: other) {
+                hint = "The other shortcut already uses that."
+            } else if let new {
+                shortcut = new
+                stop()
+            } else {
+                hint = "That one can't be used. Add ⌃ or ⌥, and not ⌃⌥D or ⌃⌥L."
+            }
+            return nil
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor); Controller.recordingShortcut = false }
         monitor = nil
     }
 }
@@ -318,9 +373,10 @@ struct HoldKeyRow: View {
 /// Plain actions first, then Applications and Folders as submenus.
 struct ActionPicker: View {
     @Binding var action: ActionSpec
+    var singleSnippets = true   // shapes open apps and features, the Snippets list among them, not one snippet each
 
     private var choices: [ActionSpec] {
-        let all = ActionSpec.palette()
+        let all = ActionSpec.palette().filter { if case .snippet = $0 { singleSnippets } else { true } }
         // The current action stays listed even if its app is not running, so it keeps its tick.
         return all + (all.contains(action) ? [] : [action])
     }
@@ -377,9 +433,10 @@ struct LayoutTab: View {
     @Bindable var store: Store
     let controller: Controller
     @State private var dragging: ActionSpec?
+    @State private var widgets = Layout.widgets
 
     private var availableBuiltIn: [ActionSpec] {
-        Layout.fullShelfOrder(order: store.config.shelfOrder).filter { $0 != .chat || Assistant.available }
+        Layout.fullShelfOrder(order: store.config.shelfOrder, widgets: widgets).filter { $0 != .chat || Assistant.available }
     }
 
     private var hiddenSet: Set<ActionSpec> { Set(store.config.hiddenShelf ?? []) }
@@ -412,31 +469,25 @@ struct LayoutTab: View {
                         SettingsDivider()
                         HStack(spacing: 12) {
                             SVGIcon(name: "settings-grip").opacity(0.45).help("Drag to reorder")
-                            if let icon = item.icon(16) { Image(nsImage: icon) }
+                            shelfIcon(item)
                             Text(item.title).font(Theme.font(16, .medium))
                             Spacer()
-                            Button { move(item, by: -1) } label: {
-                                SVGIcon(name: "settings-chevron").rotationEffect(.degrees(180)).frame(width: 24, height: 24).contentShape(Rectangle())
-                            }
-                            .buttonStyle(SettingsPressStyle()).disabled(index == 0).opacity(index == 0 ? 0.3 : 1)
-                            .accessibilityLabel("Move \(item.title) up")
-                            Button { move(item, by: 1) } label: {
-                                SVGIcon(name: "settings-chevron").frame(width: 24, height: 24).contentShape(Rectangle())
-                            }
-                            .buttonStyle(SettingsPressStyle()).disabled(index == shown.count - 1).opacity(index == shown.count - 1 ? 0.3 : 1)
-                            .accessibilityLabel("Move \(item.title) down")
                             Button("Hide") { setHidden(item, true) }
                                 .buttonStyle(SettingsButton(size: 14))
                                 .disabled(shown.count <= 1)
                         }
                         .padding(.vertical, 2)
                         .contentShape(Rectangle())
+                        // Dragging is all there is on screen; VoiceOver still moves a row without it.
+                        .accessibilityElement(children: .contain)
+                        .accessibilityAction(named: "Move up") { move(item, by: -1) }
+                        .accessibilityAction(named: "Move down") { move(item, by: 1) }
                         .opacity(dragging == item ? 0.45 : 1)
                         .onDrag {
                             dragging = item
                             return NSItemProvider(object: item.title as NSString)
                         }
-                        .onDrop(of: [.text], delegate: ShelfDropDelegate(
+                        .onDrop(of: [.text], delegate: ReorderDrop(
                             target: item,
                             dragging: $dragging,
                             reorder: { from, to in reorder(from: from, to: to) },
@@ -459,7 +510,7 @@ struct LayoutTab: View {
                         ForEach(Array(hiddenShelf.enumerated()), id: \.element) { index, item in
                             if index > 0 { SettingsDivider() }
                             HStack(spacing: 12) {
-                                if let icon = item.icon(16) { Image(nsImage: icon).opacity(0.6) }
+                                shelfIcon(item).opacity(0.6)
                                 Text(item.title).font(Theme.font(16, .medium)).foregroundStyle(Theme.dim)
                                 Spacer()
                                 Button("Show") { setHidden(item, false) }
@@ -504,6 +555,16 @@ struct LayoutTab: View {
         }
         // A row let go between rows or outside the list still ends the drag, or it stays dimmed.
         .onDrop(of: [.text], isTargeted: nil) { _ in dragging = nil; return true }
+        // The pad reads the folder only as it comes up.
+        .onAppear { widgets = Widgets.list().map { .widget($0) }; Layout.widgets = widgets; controller.layoutChanged() }
+    }
+
+    /// What the pad's shelf shows for it: its icon file, else the same system symbol.
+    private func shelfIcon(_ item: ActionSpec) -> some View {
+        Group {
+            if let icon = item.icon(16) { Image(nsImage: icon) } else { Image(systemName: item.symbol).font(.system(size: 13)) }
+        }
+        .frame(width: 16, height: 16)
     }
 
     private func move(_ item: ActionSpec, by delta: Int) {
@@ -543,10 +604,10 @@ struct LayoutTab: View {
     }
 }
 
-private struct ShelfDropDelegate: DropDelegate {
-    let target: ActionSpec
-    @Binding var dragging: ActionSpec?
-    let reorder: (ActionSpec, ActionSpec) -> Void
+private struct ReorderDrop<ID: Equatable>: DropDelegate {
+    let target: ID
+    @Binding var dragging: ID?
+    let reorder: (ID, ID) -> Void
     let finish: () -> Void
 
     func dropEntered(info: DropInfo) {
@@ -583,10 +644,18 @@ struct GesturesTab: View {
 
     var body: some View {
         SettingsPage {
+            SettingsSection(title: "Activation") {
+                SettingsCard {
+                    HoldKeyRow(key: Binding(get: { store.config.gestureCombo }, set: { store.config.gestureKey = $0 }),
+                               standard: .gestureStandard, other: store.config.holdKey, title: "Gesture Trackpad", carded: true) {
+                        AnyView(Text("Press to open the gesture trackpad. Esc closes it.").font(Theme.font(12)).foregroundStyle(Theme.detail))
+                    }
+                }
+            }
             SettingsSection(title: "Gestures") {
                 SettingsCard {
                     HStack {
-                        Text("Shapes drawn in the middle of the pad, and what each one does. Start at the white dot.")
+                        Text("Shapes drawn on the gesture trackpad, and what each one does. Start at the white dot.")
                             .font(Theme.font(12)).foregroundStyle(Theme.detail)
                         Spacer()
                         if controller.state.recording == nil {
@@ -601,14 +670,14 @@ struct GesturesTab: View {
                         SettingsDivider()
                         if samples.count < 3 {
                             HStack {
-                                Text("Hold the key and draw your shape in the middle of the pad. \(samples.count)/3 done.").font(Theme.font(14))
+                                Text("Press \(store.config.gestureCombo.title) and draw your shape. \(samples.count)/3 done.").font(Theme.font(14))
                                 Spacer()
                                 Button("Cancel") { stopTeaching() }.buttonStyle(SettingsButton(size: 14))
                             }
                         } else {
                             HStack {
                                 TextField("Name", text: $name).field().frame(width: 180)
-                                ActionPicker(action: $action)
+                                ActionPicker(action: $action, singleSnippets: false)
                                 Spacer()
                                 Button("Cancel") { stopTeaching() }.buttonStyle(SettingsButton(size: 14))
                                 Button("Save") {
@@ -631,7 +700,7 @@ struct GesturesTab: View {
                                 ShapeThumbnail(points: g.samples.first ?? [])
                                 Text(g.name).font(Theme.font(16, .medium))
                                 Spacer()
-                                ActionPicker(action: $g.action)
+                                ActionPicker(action: $g.action, singleSnippets: false)
                                 Button("Remove", role: .destructive) {
                                     let id = g.id
                                     store.config.gestures.removeAll { $0.id == id }
@@ -675,84 +744,6 @@ struct GesturesTab: View {
         controller.state.recording = nil
         controller.state.message = nil
         name = ""
-    }
-}
-
-struct SnippetsTab: View {
-    @Bindable var store: Store
-    @State private var selected: Snippet.ID?
-    @State private var editing: Snippet?     // the one in the sheet, saved or new
-
-    private func removeSelected() {
-        store.config.snippets.removeAll { $0.id == selected }
-        selected = nil
-    }
-
-    private func edit(_ id: Snippet.ID?) { editing = store.config.snippets.first { $0.id == id } }
-
-    var body: some View {
-        SettingsSection(title: "Snippets") {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Text ASAP types for you. Give a shape the snippet under Gestures.").font(Theme.font(12)).foregroundStyle(Theme.detail)
-                    .padding(.horizontal, 12)
-                List(selection: $selected) {
-                    ForEach(store.config.snippets) { s in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(s.title).font(Theme.font(16, .medium))
-                            Text(s.text).font(Theme.font(12)).lineLimit(1).foregroundStyle(Theme.dim)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-                .contextMenu(forSelectionType: Snippet.ID.self) { ids in
-                    if let id = ids.first { Button("Edit…") { edit(id) } }
-                } primaryAction: { edit($0.first) }
-                .onDeleteCommand { removeSelected() }
-                .card()
-                .overlay { if store.config.snippets.isEmpty { Text("No snippets yet").font(Theme.font(14)).foregroundStyle(Theme.dim) } }
-                ListBar(canRemove: store.config.snippets.contains { $0.id == selected },
-                        add: { editing = Snippet(title: "", text: "") },
-                        remove: removeSelected) {
-                    Button("Edit…") { edit(selected) }.disabled(!store.config.snippets.contains { $0.id == selected })
-                }
-            }
-        }
-        .padding([.horizontal, .bottom], 24).padding(.top, 8)
-        .sheet(item: $editing) { snippet in
-            SnippetSheet(snippet: snippet) { new in
-                if let i = store.config.snippets.firstIndex(where: { $0.id == new.id }) { store.config.snippets[i] = new }
-                else { store.config.snippets.append(new) }
-            }
-        }
-    }
-}
-
-struct SnippetSheet: View {
-    @State var snippet: Snippet
-    let save: (Snippet) -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    private var complete: Bool { [snippet.title, snippet.text].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Name").font(Theme.font(14, .medium))
-            TextField("Name", text: $snippet.title).field()
-            Text("Text to type").font(Theme.font(14, .medium))
-            TextField("Text to type", text: $snippet.text, axis: .vertical).lineLimit(4...8).padding(.vertical, 10).field()
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(SettingsButton(size: 14)).keyboardShortcut(.cancelAction)
-                Button("Save") { save(snippet); dismiss() }.buttonStyle(SettingsButton(kind: .primary, size: 14))
-                    .keyboardShortcut(.defaultAction).disabled(!complete)
-            }
-            .padding(.top, 8)
-        }
-        .labelsHidden()
-        .padding(20)
-        .frame(width: 380)
-        .foregroundStyle(.white)
-        .background(.black)
     }
 }
 
