@@ -208,7 +208,7 @@ enum ActionSpec: Codable, Hashable {
         switch self {
         case .timer: "pad-timer"; case .musicCards: "pad-music-cards"; case .mirror: "pad-mirror"; case .miniGames: "pad-run"
         case .presenterNotes: "pad-notes"; case .screenshot: "pad-screenshot"; case .contacts: "pad-favorites"; case .aiLimits: "pad-ai-limits"
-        case .tasks: "pad-tasks"; case .serverMonitor: "pad-servers"; case .pickColor: "pad-color-picker"; case .chat: "pad-chat"
+        case .tasks: "pad-tasks"; case .cards: "pad-cards"; case .serverMonitor: "pad-servers"; case .pickColor: "pad-color-picker"; case .chat: "pad-chat"
         case .previous: "pad-previous"; case .playPause: "pad-play"; case .next: "pad-next"; case .screenDraw: "pad-draw"
         default: nil
         }
