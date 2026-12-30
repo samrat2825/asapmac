@@ -6,9 +6,27 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    env:
+      CI_VERSION: 0.0.0-ci
     steps:
       - uses: actions/checkout@v4
       - run: swift build
       - run: swift test
-      - run: scripts/bundle.sh 0.0.0-ci
-      - run: scripts/dmg.sh 0.0.0-ci
+      - run: scripts/bundle.sh "$CI_VERSION"
+      - name: Verify bundle metadata and signature
+        run: |
+          app=build/ASAP.app
+          plist="$app/Contents/Info.plist"
+          for key in CFBundleVersion CFBundleShortVersionString; do
+            version=$(plutil -extract "$key" raw "$plist")
+            if [ "$version" != "$CI_VERSION" ]; then
+              echo "Expected $key to be $CI_VERSION, got $version" >&2
+              exit 1
+            fi
+          done
+          if [ "$(plutil -extract ASAPRelease raw "$plist")" != no ]; then
+            echo "CI builds must have automatic updates disabled" >&2
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+      - run: scripts/dmg.sh "$CI_VERSION"
